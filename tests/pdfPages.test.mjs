@@ -1,7 +1,8 @@
 import { PDFDocument, PDFRawStream } from "@cantoo/pdf-lib";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fromPictures, merged, numbered, pageRanges, shrunk, split, watermarked, withEdits, withPages } from "../src/pdfPages.ts";
+import { fromPictures, merged, numbered, shrunk, split, watermarked, withEdits, withPages } from "../src/pdfPages.ts";
+import { pageRanges, pagesIn, rangesOf } from "../src/ranges.ts";
 import { boxed, WHOLE } from "../src/shape.ts";
 
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (letter) => letter.charCodeAt(0));
@@ -57,10 +58,17 @@ test("a damaged PDF gives a clear problem", async () => {
 
 test("page ranges are read, and wrong ones explained", () => {
   assert.deepEqual(pageRanges("1-3, 5,2 - 4", 5), [[1, 3], [5, 5], [2, 4]]);
-  assert.throws(() => pageRanges("", 5), /Type which pages/);
+  assert.throws(() => pageRanges("", 5), /the pages you want/);
   assert.throws(() => pageRanges("3-1", 5), /not a page/);
   assert.throws(() => pageRanges("0", 5), /not a page/);
   assert.throws(() => pageRanges("4-6", 5), /only 5 pages/);
+});
+
+test("clicked pages and typed ranges say the same", () => {
+  assert.equal(rangesOf([5, 1, 3, 2]), "1-3, 5");
+  assert.equal(rangesOf([]), "");
+  assert.deepEqual(pagesIn("1-3, 5", 6), [1, 2, 3, 5]);
+  assert.deepEqual(pagesIn("2, 4-, 9, 2", 6), [2]);
 });
 
 test("a PDF is split into ranges or single pages", async () => {

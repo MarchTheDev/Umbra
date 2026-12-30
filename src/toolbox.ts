@@ -31,6 +31,13 @@ export type Option =
   | { id: string; label: string; kind: "text" | "number"; usual: string; hint?: string; shown?: (options: Options) => boolean };
 type Options = Record<string, string>;
 
+/** What a tool writes on a page, to show beforehand. */
+export interface Stamped {
+  text: string;
+  place: "middle" | "right" | "top" | "across";
+  strength?: number;
+}
+
 export interface Tool {
   id: string;
   title: string;
@@ -41,6 +48,7 @@ export interface Tool {
   many?: number;
   options: Option[];
   button: string;
+  stamp?: (options: Options, index: number) => Stamped;
   /** Missing for the tool that has a screen of its own. */
   run?: (sources: Source[], options: Options) => Promise<Made>;
 }
@@ -106,8 +114,8 @@ export const TOOLS: Tool[] = [
     icon: Scissors,
     takes: "pdf",
     options: [
-      { id: "how", label: "Split into", kind: "choice", usual: "ranges", choices: { ranges: "The pages I type", every: "One file for every page" } },
-      { id: "ranges", label: "Pages", kind: "text", usual: "", hint: "Such as 1-3, 5. Each part becomes a file.", shown: ({ how }) => how === "ranges" },
+      { id: "how", label: "Split into", kind: "choice", usual: "ranges", choices: { ranges: "The pages I choose", every: "One file for every page" } },
+      { id: "ranges", label: "Pages", kind: "text", usual: "", hint: "Click pages, or type them, such as 1-3, 5. Each part becomes a file.", shown: ({ how }) => how === "ranges" },
     ],
     button: "Split",
     run: async ([source], { how, ranges }) => {
@@ -145,6 +153,7 @@ export const TOOLS: Tool[] = [
       { id: "start", label: "First number", kind: "number", usual: "1" },
     ],
     button: "Add numbers",
+    stamp: ({ place, start }, index) => ({ text: String((Number(start) || 0) + index), place: place as Stamped["place"] }),
     run: async ([source], { place, start }) => one(`${source.name} numbered.pdf`, await (await pdfPages()).numbered(await source.read(), place as "middle" | "right" | "top", Number(start) || 0)),
   },
   {
@@ -158,6 +167,7 @@ export const TOOLS: Tool[] = [
       { id: "strength", label: "Strength", kind: "choice", usual: "0.2", choices: { "0.1": "Faint", "0.2": "Normal", "0.4": "Strong" } },
     ],
     button: "Add watermark",
+    stamp: ({ text, strength }) => ({ text, place: "across", strength: Number(strength) }),
     run: async ([source], { text, strength }) => one(`${source.name} watermark.pdf`, await (await pdfPages()).watermarked(await source.read(), text, Number(strength))),
   },
   {

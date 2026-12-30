@@ -114,6 +114,8 @@ src/                         the interface
   Cropper.tsx                the frame around what is kept, and its lens
   PageThumb.tsx              a small page of a PDF
   Tools.tsx                  the tools page
+  Choose.tsx                 choosing files for a tool by their preview
+  Pages.tsx                  the pages a tool works on
   Organise.tsx               the tool for the order of pages
   Sheets.tsx                 pages to turn, take out and put in order
   Scan.tsx                   scanning pages and saving them
@@ -137,6 +139,7 @@ src/                         the interface
   pictures.ts                drawing changed pictures and finding the paper
   shape.ts                   four corners, and making them straight
   filters.ts                 white paper, grey, brightness and contrast
+  ranges.ts                  pages written as 1-3, 5
   toolbox.ts                 what each tool asks and does
   text.ts                    reading and writing text files
   undo.ts                    Ctrl+Z and what is not saved yet

@@ -1,19 +1,28 @@
-import { ArrowDown, ArrowUp, Check, FilePlus, Search, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowLeft, Check, Files } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { Entry, Snapshot } from "./api";
-import { Frame } from "./Dialogs";
-import { FileIcon } from "./FileIcon";
-import { counted, nameOf, parentOf, sizeText, type View } from "./library";
+import { Choose } from "./Choose";
+import { counted, nameOf, type View } from "./library";
 import { Organise } from "./Organise";
+import { Pages } from "./Pages";
 import { Select } from "./Select";
 import { canTake, sourceOf, TOOLS, type Made, type Tool } from "./toolbox";
+
+/** What was saved, and how to get there. */
+export interface Saved {
+  text: string;
+  show: () => void;
+}
 
 interface Props {
   library: Snapshot;
   view: View & { kind: "tools" };
   onView: (view: View) => void;
+  /** Files that were just added from the computer. */
+  added: string[];
+  onAdd: () => void;
   /** Saves new files beside the one they were made from. Gives the problem back when it failed. */
-  onMade: (made: Made, from: Entry) => Promise<string | void>;
+  onMade: (made: Made, from: Entry) => Promise<string | Saved>;
   /** Saves over a file. */
   onSave: (opened: Entry, bytes: Uint8Array) => Promise<string | void>;
   onChanged: (changed: boolean) => void;
@@ -22,7 +31,7 @@ interface Props {
 export function Tools({ library, view, onView, ...actions }: Props) {
   const files = view.files.flatMap((place) => library.entries.find((entry) => entry.path === place) ?? []);
   const tool = TOOLS.find(({ id }) => id === view.tool);
-  if (tool) return <ToolPage library={library} tool={tool} files={files} {...actions} />;
+  if (tool) return <ToolPage library={library} tool={tool} files={files} onAll={() => onView({ kind: "tools", tool: null, files: view.files })} {...actions} />;
   const fits = (one: Tool) => files.every((file) => canTake(one, file)) && (files.length < 2 || !!one.many);
   return (
     <section className="files tools">
@@ -57,56 +66,68 @@ export function Tools({ library, view, onView, ...actions }: Props) {
   );
 }
 
-function ToolPage({ library, tool, files, onMade, onSave, onChanged }: Omit<Props, "view" | "onView"> & { tool: Tool; files: Entry[] }) {
-  const [places, setPlaces] = useState(() => files.filter((file) => canTake(tool, file)).slice(0, tool.many ? undefined : 1).map((file) => file.path));
+function ToolPage({ library, tool, files, added, onAdd, onAll, onMade, onSave, onChanged }: Omit<Props, "view" | "onView"> & { tool: Tool; files: Entry[]; onAll: () => void }) {
+  const fitting = (places: string[]) => library.entries.filter((entry) => places.includes(entry.path) && canTake(tool, entry)).map((entry) => entry.path);
+  const [places, setPlaces] = useState(() => fitting(files.map((file) => file.path)).slice(0, tool.many ? undefined : 1));
   const [options, setOptions] = useState<Record<string, string>>(() => Object.fromEntries(tool.options.map(({ id, usual }) => [id, usual])));
-  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [done, setDone] = useState<Saved | null>(null);
   /** What the pages were put in order as, for the tool that has its own screen. */
   const make = useRef<(() => Promise<Uint8Array>) | null>(null);
   const [changed, setChanged] = useState(false);
 
   // A file that was moved or deleted since is left out.
   const chosen = places.flatMap((place) => library.entries.find((entry) => entry.path === place) ?? []);
-  const ready = tool.run ? chosen.length >= (tool.many ?? 1) : changed;
+  const least = tool.many ?? 1;
+  const ready = tool.run ? chosen.length >= least : changed;
   const choose = (next: string[]) => {
     setPlaces(next);
     setProblem("");
+    setDone(null);
   };
+  const set = (id: string, value: string) => {
+    setOptions({ ...options, [id]: value });
+    setProblem("");
+    setDone(null);
+  };
+  // Files that were just added from the computer are what the person wants to use.
+  const before = useRef(added);
+  useEffect(() => {
+    if (before.current === added) return;
+    before.current = added;
+    const fits = fitting(added).filter((place) => !places.includes(place));
+    if (fits.length && !busy && !changed) choose(tool.many ? [...places, ...fits] : [fits[0]]);
+  }, [added]);
+
   const run = async () => {
     setBusy(true);
     setProblem("");
+    setDone(null);
     try {
-      const text = tool.run ? await onMade(await tool.run(chosen.map((entry) => sourceOf(library.root, entry)), options), chosen[0]) : await onSave(chosen[0], await make.current!());
-      if (text) setProblem(text);
-      else setChanged(false);
+      const answer = tool.run ? await onMade(await tool.run(chosen.map((entry) => sourceOf(library.root, entry)), options), chosen[0]) : await onSave(chosen[0], await make.current!());
+      if (typeof answer === "string") setProblem(answer);
+      else {
+        setChanged(false);
+        if (answer) setDone(answer);
+      }
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
     }
     setBusy(false);
   };
-  const move = (index: number, by: number) => {
-    const next = [...places];
-    next.splice(index + by, 0, ...next.splice(index, 1));
-    choose(next);
-  };
-  const pick = <button type="button" className="button" disabled={busy} onClick={() => setPicking(true)}><FilePlus size={16} aria-hidden="true" />{!chosen.length ? (tool.many ? "Choose files" : "Choose a file") : tool.many ? "Add files" : "Another file"}</button>;
+  const missing = least - chosen.length;
 
   return (
     <section className="tool-page" aria-label={tool.title}>
       <div className="scan-main">
         <div className="viewer-bar">
+          <button type="button" className="icon-button" title="All tools" aria-label="All tools" onClick={onAll}><ArrowLeft size={18} /></button>
           <h1>{tool.title}</h1>
-          {chosen.length > 0 && pick}
+          {!tool.many && chosen.length > 0 && <button type="button" className="button" disabled={busy || changed} onClick={() => choose([])}><Files size={16} aria-hidden="true" />Another file</button>}
         </div>
-        {!chosen.length ? (
-          <div className="empty">
-            <tool.icon size={42} strokeWidth={1.4} aria-hidden="true" />
-            <strong>{tool.takes === "pdf" ? (tool.many ? "Which PDFs?" : "Which PDF?") : "Which pictures?"}</strong>
-            <span>{tool.text}</span>
-            {pick}
-          </div>
+        {tool.many || !chosen.length ? (
+          <Choose library={library} tool={tool} chosen={chosen} busy={busy} onChoose={choose} onAdd={onAdd} />
         ) : !tool.run ? (
           <Organise
             key={`${chosen[0].path} ${chosen[0].modified}`}
@@ -120,40 +141,28 @@ function ToolPage({ library, tool, files, onMade, onSave, onChanged }: Omit<Prop
             onFail={setProblem}
           />
         ) : (
-          <ol className="tool-files">
-            {chosen.map((entry, index) => (
-              <li key={entry.path}>
-                <FileIcon entry={entry} size={22} />
-                <div>
-                  <strong>{nameOf(entry.path)}</strong>
-                  <span>{parentOf(entry.path) || "Folders"}, {sizeText(entry.size)}</span>
-                </div>
-                {chosen.length > 1 && (
-                  <>
-                    <button type="button" className="icon-button" title="Move up" aria-label={`Move ${nameOf(entry.path)} up`} disabled={!index || busy} onClick={() => move(index, -1)}><ArrowUp size={16} /></button>
-                    <button type="button" className="icon-button" title="Move down" aria-label={`Move ${nameOf(entry.path)} down`} disabled={index === chosen.length - 1 || busy} onClick={() => move(index, 1)}><ArrowDown size={16} /></button>
-                  </>
-                )}
-                <button type="button" className="icon-button" title="Leave out" aria-label={`Leave out ${nameOf(entry.path)}`} disabled={busy} onClick={() => choose(places.filter((place) => place !== entry.path))}><X size={16} /></button>
-              </li>
-            ))}
-          </ol>
+          <Pages
+            key={chosen[0].path}
+            root={library.root}
+            entry={chosen[0]}
+            stamp={tool.stamp && ((index) => tool.stamp!(options, index))}
+            typed={options.how === "ranges" ? options.ranges : undefined}
+            onType={(typed) => { if (!busy) set("ranges", typed); }}
+            onFail={setProblem}
+          />
         )}
       </div>
       <form className="details scan-side" onSubmit={(event) => { event.preventDefault(); if (ready && !busy) void run(); }}>
+        {!tool.many && chosen.length > 0 && <h2>{nameOf(chosen[0].path)}</h2>}
         <p className="tool-text">{tool.text}</p>
         {tool.options.filter(({ shown }) => !shown || shown(options)).map((option) => {
-          const set = (value: string) => {
-            setOptions({ ...options, [option.id]: value });
-            setProblem("");
-          };
           return (
             <div key={option.id} className="scan-field">
               <label htmlFor={`tool-${option.id}`}>{option.label}</label>
               {option.kind === "choice" ? (
-                <Select label={option.label} value={options[option.id]} options={Object.entries(option.choices).map(([value, label]) => ({ value, label }))} disabled={busy} onChange={set} />
+                <Select label={option.label} value={options[option.id]} options={Object.entries(option.choices).map(([value, label]) => ({ value, label }))} disabled={busy} onChange={(value) => set(option.id, value)} />
               ) : (
-                <input id={`tool-${option.id}`} type={option.kind} min={0} value={options[option.id]} autoComplete="off" disabled={busy} onChange={(event) => set(event.target.value)} />
+                <input id={`tool-${option.id}`} type={option.kind} min={0} value={options[option.id]} autoComplete="off" disabled={busy} onChange={(event) => set(option.id, event.target.value)} />
               )}
               {option.kind !== "choice" && option.hint && <p className="adjust-note">{option.hint}</p>}
             </div>
@@ -161,44 +170,15 @@ function ToolPage({ library, tool, files, onMade, onSave, onChanged }: Omit<Prop
         })}
         <button type="submit" className="button is-main" disabled={!ready || busy}>{busy ? "Working..." : tool.button}</button>
         {problem && <p className="problem" role="alert">{problem}</p>}
-        <p className="adjust-note">{tool.run ? "Your files stay as they are. What is made is saved beside them." : "Saved over the file. The version before goes to the trash."}</p>
+        {done && (
+          <div className="tool-done" role="status">
+            <Check size={18} strokeWidth={2.4} aria-hidden="true" />
+            <strong>{done.text}</strong>
+            <button type="button" className="button" onClick={done.show}>Show</button>
+          </div>
+        )}
+        <p className="adjust-note">{tool.run && missing > 0 ? `Choose ${missing === least && least > 1 ? `at least ${least}` : missing === 1 && chosen.length ? "one more" : "a"} ${tool.takes === "pdf" ? "PDF" : "picture"}${missing === least && least > 1 ? "s" : ""} first.` : tool.run ? "Your files stay as they are. What is made is saved beside them." : "Saved over the file. The version before goes to the trash."}</p>
       </form>
-      {picking && <Picker library={library} tool={tool} chosen={tool.many ? places : []} onClose={() => setPicking(false)} onPick={(picked) => { choose(tool.many ? [...places, ...picked] : picked); setPicking(false); }} />}
     </section>
-  );
-}
-
-/** Files of the library that a tool can work on. */
-function Picker({ library, tool, chosen, onPick, onClose }: { library: Snapshot; tool: Tool; chosen: string[]; onPick: (places: string[]) => void; onClose: () => void }) {
-  const [typed, setTyped] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
-  const all = library.entries.filter((entry) => canTake(tool, entry) && !chosen.includes(entry.path)).sort((a, b) => b.modified - a.modified);
-  const shown = all.filter((entry) => entry.path.toLowerCase().includes(typed.trim().toLowerCase()));
-  const pick = (place: string) => setPicked(!tool.many ? [place] : picked.includes(place) ? picked.filter((other) => other !== place) : [...picked, place]);
-  return (
-    <Frame title={tool.many ? "Choose files" : "Choose a file"} onClose={onClose}>
-      <form onSubmit={(event) => { event.preventDefault(); if (picked.length) onPick(picked); }}>
-        <div className="search picker-search">
-          <Search size={16} aria-hidden="true" />
-          <input autoFocus value={typed} placeholder="Search" aria-label="Search files" onChange={(event) => setTyped(event.target.value)} />
-        </div>
-        <div className="folder-picker file-picker" role="group" aria-label="Files">
-          {shown.map((entry) => (
-            <label key={entry.path} onDoubleClick={() => onPick(picked.includes(entry.path) ? picked : [...(tool.many ? picked : []), entry.path])}>
-              <input type={tool.many ? "checkbox" : "radio"} name="file" checked={picked.includes(entry.path)} onChange={() => pick(entry.path)} />
-              <FileIcon entry={entry} size={19} />
-              <span>{nameOf(entry.path)}</span>
-              <small>{parentOf(entry.path)}</small>
-              <Check size={16} aria-hidden="true" />
-            </label>
-          ))}
-          {!shown.length && <p>{all.length ? "Nothing found." : `There are no other ${tool.takes === "pdf" ? "PDFs" : "pictures"} in your library.`}</p>}
-        </div>
-        <footer>
-          <button type="button" className="button" onClick={onClose}>Cancel</button>
-          <button type="submit" className="button is-main" disabled={!picked.length}>{picked.length > 1 ? `Choose ${picked.length}` : "Choose"}</button>
-        </footer>
-      </form>
-    </Frame>
   );
 }

@@ -56,6 +56,8 @@ export function App() {
   /** Whether leaving the task would lose something. */
   const unsaved = useRef(false);
   const [toast, setToast] = useState<Toast | null>(null);
+  /** What was added last from the computer, for the tool that is open. */
+  const [added, setAdded] = useState<string[]>([]);
 
   const { view, open } = trail.places[trail.at];
   const entries = useMemo(() => (library ? shownIn(library, view, query, sort) : []), [library, view, query, sort]);
@@ -268,7 +270,10 @@ export function App() {
       lightFolder(null);
       if (payload.type !== "drop" || !payload.paths.length) return;
       const target = element?.dataset.dropFolder ?? dropFolder.current;
-      void act(api.addFiles(payload.paths, target), (after) => setToast({ text: `Added ${counted(after.places.length, "item")} to ${target ? nameOf(target) : "Folders"}` }));
+      void act(api.addFiles(payload.paths, target), (after) => {
+        setAdded(after.places);
+        setToast({ text: `Added ${counted(after.places.length, "item")} to ${target ? nameOf(target) : "Folders"}` });
+      });
     });
     return () => void listening.then((stop) => stop());
   }, [isOpen, act]);
@@ -285,7 +290,10 @@ export function App() {
 
   const showLibrary = () => outside(api.showInFolder(""));
   const changeLibrary = () => void act(api.chooseLibrary(), () => go({ kind: "folder", path: INBOX }));
-  const add = () => void act(api.chooseFiles(folder), (after) => setToast({ text: `Added ${counted(after.places.length, "file")} to ${folder ? nameOf(folder) : "Folders"}` }));
+  const add = () => void act(api.chooseFiles(folder), (after) => {
+    setAdded(after.places);
+    setToast({ text: `Added ${counted(after.places.length, "file")} to ${folder ? nameOf(folder) : "Folders"}` });
+  });
   const mark = (places: string[], change: Change) => void act(api.markFiles(places, change));
   const makeTag = async (places: string[], name: string) => {
     const colour = COLOURS[Object.keys(library.tags).length % COLOURS.length];
@@ -370,11 +378,11 @@ export function App() {
       if (text) return text;
     }
     await api.joinActions(since);
-    const showThem = () => {
+    const show = () => {
       go({ kind: "folder", path: parentOf(places[0] ?? target) });
       setSelected(places);
     };
-    setToast({ text: `Made ${places.length === 1 ? nameOf(places[0]) : counted(places.length, "file")}`, button: { label: "Show", act: showThem } });
+    return { text: `Made ${places.length === 1 ? nameOf(places[0]) : counted(places.length, "file")}`, show };
   };
 
   const remove = (places: string[]) => {
@@ -536,6 +544,8 @@ export function App() {
               library={library}
               view={view}
               onView={go}
+              added={added}
+              onAdd={add}
               onMade={saveMade}
               onSave={saveEdit}
               onChanged={(changed) => { unsaved.current = changed; }}

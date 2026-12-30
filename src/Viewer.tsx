@@ -17,7 +17,8 @@ interface Props {
   onNext?: () => void;
   /** Missing when Umbra can't change this kind of file. */
   onEdit?: () => void;
-  onOpenOutside: () => void;
+  /** Missing where the file is only looked at. */
+  onOpenOutside?: () => void;
   onClose: () => void;
 }
 
@@ -62,7 +63,7 @@ export function Viewer({ root, entry, onPrevious, onNext, onEdit, onOpenOutside,
         <div className="empty">
           <FileIcon entry={entry} size={44} />
           <strong>{problem || "Umbra can't show this kind of file"}</strong>
-          <button type="button" className="button" onClick={onOpenOutside}><ExternalLink size={16} aria-hidden="true" />Open in its program</button>
+          {onOpenOutside && <button type="button" className="button" onClick={onOpenOutside}><ExternalLink size={16} aria-hidden="true" />Open in its program</button>}
         </div>
       ) : kind === "image" ? (
         <Picture key={url} {...show} />

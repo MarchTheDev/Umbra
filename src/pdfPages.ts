@@ -1,4 +1,5 @@
 import { degrees, PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream, rgb, StandardFonts, type PDFFont, type PDFPage } from "@cantoo/pdf-lib";
+import { pageRanges } from "./ranges.ts";
 import { around, turnedCorners, type Corners } from "./shape.ts";
 
 /** A page of the PDF that is kept: which one it was, and how far it was turned since. */
@@ -98,20 +99,6 @@ function cutPage(page: PDFPage, corners: Corners) {
   const { left, top, right, bottom } = around(there);
   const { x, y, width, height } = page.getCropBox();
   page.setCropBox(x + left * width, y + (1 - bottom) * height, (right - left) * width, (bottom - top) * height);
-}
-
-/** Reads which pages are meant, such as `1-3, 5`. Each part becomes a file of its own. */
-export function pageRanges(typed: string, count: number): [first: number, last: number][] {
-  const parts = typed.split(",").map((part) => part.trim()).filter(Boolean);
-  if (!parts.length) throw new Error("Type which pages you want, such as 1-3, 5.");
-  return parts.map((part) => {
-    const found = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part);
-    const first = Number(found?.[1]);
-    const last = Number(found?.[2] ?? found?.[1]);
-    if (!found || first < 1 || last < first) throw new Error(`"${part}" is not a page or a range such as 1-3.`);
-    if (last > count) throw new Error(`This PDF has only ${count} ${count === 1 ? "page" : "pages"}.`);
-    return [first, last];
-  });
 }
 
 /** Cuts a PDF into several. Without ranges every page becomes a file. */

@@ -98,7 +98,8 @@ export function Dialog({ dialog, onClose }: { dialog: OpenDialog; onClose: () =>
   );
 }
 
-export function Frame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** A dialog. A wide one is filled by what is in it, which shows the title itself. */
+export function Frame({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => box.current?.showModal(), []);
@@ -106,15 +107,19 @@ export function Frame({ title, onClose, children }: { title: string; onClose: ()
   return (
     <dialog
       ref={box}
-      aria-labelledby={id}
+      className={wide ? "is-wide" : undefined}
+      aria-labelledby={wide ? undefined : id}
+      aria-label={wide ? title : undefined}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onKeyDown={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.target === box.current && onClose()}
     >
-      <div className="dialog-body">
-        <h2 id={id}>{title}</h2>
-        {children}
-      </div>
+      {wide ? children : (
+        <div className="dialog-body">
+          <h2 id={id}>{title}</h2>
+          {children}
+        </div>
+      )}
     </dialog>
   );
 }
