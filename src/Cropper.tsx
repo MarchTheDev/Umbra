@@ -24,6 +24,16 @@ const centre = (corners: Corners, moves: number[]): Point => ({
 /** WebKit on Linux leaves the depth out of a tilt when it draws without the graphics card. */
 const canTilt = window.matchMedia("(-webkit-transform-3d)").matches;
 
+/** Takes away the white around a tilted picture, so that a white page stands out from what is behind it. */
+function clear(canvas: HTMLCanvasElement, tilt: Tilt) {
+  const pen = canvas.getContext("2d")!;
+  const { to } = tilting(tilt, canvas.width, canvas.height);
+  pen.globalCompositeOperation = "destination-in";
+  pen.beginPath();
+  WHOLE.map(to).forEach(({ x, y }) => pen.lineTo(x * canvas.width, y * canvas.height));
+  pen.fill();
+}
+
 /** Shows a picture with a frame around the part that is kept. Its corners move freely, so paper that lies askew fits too. */
 export function Cropper({ picture, edit, onChange }: { picture: Drawable; edit: PictureEdit; onChange: (corners: Corners) => void }) {
   const stage = useRef<HTMLDivElement>(null);
@@ -55,7 +65,11 @@ export function Cropper({ picture, edit, onChange }: { picture: Drawable; edit: 
   const { tilt } = edit;
   const slow = useDeferredValue(tilt);
   const laid = canTilt ? LEVEL : slow;
-  const canvas = useMemo(() => draw(picture, { turn: edit.turn, tilt: laid, corners: WHOLE, filters }, sharp), [picture, edit.turn, laid, filters, sharp]);
+  const canvas = useMemo(() => {
+    const made = draw(picture, { turn: edit.turn, tilt: laid, corners: WHOLE, filters }, sharp);
+    if (!isLevel(laid)) clear(made, laid);
+    return made;
+  }, [picture, edit.turn, laid, filters, sharp]);
   useLayoutEffect(() => {
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", "The picture");
@@ -194,8 +208,6 @@ function Lens({ picture, turn, tilt, corners, at, width, height }: { picture: Dr
     pen.setTransform(sharp, 0, 0, sharp, sharp * (LENS / 2 - at.x * wide), sharp * (LENS / 2 - at.y * tall));
     pen.save();
     if (!isLevel(tilt)) {
-      pen.fillStyle = "#fff";
-      pen.fillRect(0, 0, wide, tall);
       // So close by, a tilted picture is hardly different from one that is only slanted.
       const { to, from } = tilting(tilt, wide, tall);
       const here = from(at);
