@@ -16,7 +16,8 @@ interface Props {
 /** The other files of the list, beside the one that is open. */
 export function Neighbours({ title, files, open, onOpen, onClose }: Props) {
   const current = useRef<HTMLButtonElement>(null);
-  useEffect(() => current.current?.scrollIntoView({ block: "nearest" }), [open]);
+  // In braces: Chromium answers with a promise here, and React would take that for the way to clean up.
+  useEffect(() => { current.current?.scrollIntoView({ block: "nearest" }); }, [open]);
   return (
     <nav className="neighbours" aria-label={title}>
       <button type="button" className="neighbours-back" title="Back to the list" onClick={onClose}><ArrowLeft size={17} aria-hidden="true" /><span>{title}</span></button>
