@@ -1,20 +1,22 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { CalendarDays, Combine, ExternalLink, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { CalendarDays, ExternalLink, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Plus, Star, Trash2, Wrench, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { api, fileUrl, type Change, type Entry, type Snapshot, type Trashed } from "./api";
+import { api, type Change, type Entry, type Snapshot, type Trashed } from "./api";
 import { Details } from "./Details";
 import { COLOURS, Dialog, type OpenDialog } from "./Dialogs";
 import { beginDrag, lightFolder } from "./drag";
 import { canEdit, Editor } from "./Editor";
 import { Files, titleOf, type Layout } from "./Files";
-import { counted, INBOX, isInside, kindOf, movedPlace, movesByDate, parentOf, nameOf, rearranged, shownIn, type Sort, type View } from "./library";
+import { counted, INBOX, isInside, movedPlace, movesByDate, parentOf, nameOf, rearranged, shownIn, type Sort, type View } from "./library";
 import { pixelsPerUnit } from "./look";
 import { Menu, type MenuItem, type OpenMenu } from "./Menu";
-import { Scan, type NewFile } from "./Scan";
+import { Scan } from "./Scan";
 import { Neighbours } from "./Neighbours";
 import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
+import { canTake, TOOLS, type Made, type NewFile } from "./tools";
+import { Tools } from "./Tools";
 import { TopBar } from "./TopBar";
 import { Trash } from "./Trash";
 import { useUndoKey } from "./undo";
@@ -111,8 +113,8 @@ export function App() {
       follow(moved.map(([from]) => from), moved.map(([, to]) => to));
       setToast({ text: undone ? `Undone: ${undone}` : "There is nothing to undo" });
     });
-  // While editing and scanning, the keys belong to what is on that screen.
-  useUndoKey(() => { if (library && !task) undo(); });
+  // While something is being changed, the keys belong to what is on that screen.
+  useUndoKey(() => { if (library && !task && !unsaved.current) undo(); });
   const outside = (command: Promise<void>) => void command.catch((error: unknown) => setToast({ text: String(error), problem: true }));
 
   useEffect(() => {
@@ -317,17 +319,27 @@ export function App() {
     setFresh(places);
     setToast({ text: `Saved ${places.length === 1 ? nameOf(places[0]) : counted(places.length, "picture")}` });
   };
-  const merge = async (pdfs: Entry[]) => {
-    try {
-      const [{ merged }, ...files] = await Promise.all([import("./pdfPages"), ...pdfs.map((entry) => fetch(fileUrl(library.root, entry)).then(async (answer) => new Uint8Array(await answer.arrayBuffer())))]);
-      const name = `${nameOf(pdfs[0].path).replace(/\.pdf$/i, "")} merged.pdf`;
-      await act(api.createFile(parentOf(pdfs[0].path), name, await merged(files)), (after) => {
-        setSelected(after.places);
-        setToast({ text: `Made ${nameOf(after.places[0])}` });
-      });
-    } catch (error) {
-      setToast({ text: error instanceof Error ? error.message : String(error), problem: true });
+  /** Several files that belong together go in a folder of their own. */
+  const saveMade = async ({ files, folder: name }: Made, from: Entry) => {
+    const since = latest.current + 1;
+    let target = parentOf(from.path);
+    if (name) {
+      const taken = new Set(library.entries.map((entry) => entry.path.toLowerCase()));
+      const free = [name, ...Array.from({ length: 99 }, (_, at) => `${name} ${at + 2}`)].find((one) => !taken.has((target ? `${target}/${one}` : one).toLowerCase()));
+      const text = await run(api.createFolder(target, free ?? name), ({ places: [made] }) => { target = made; });
+      if (text) return text;
     }
+    const places: string[] = [];
+    for (const { name, bytes } of files) {
+      const text = await run(api.createFile(target, name, bytes), (after) => places.push(...after.places));
+      if (text) return text;
+    }
+    await api.joinActions(since);
+    const showThem = () => {
+      go({ kind: "folder", path: parentOf(places[0] ?? target) });
+      setSelected(places);
+    };
+    setToast({ text: `Made ${places.length === 1 ? nameOf(places[0]) : counted(places.length, "file")}`, button: { label: "Show", act: showThem } });
   };
 
   const remove = (places: string[]) => {
@@ -375,7 +387,8 @@ export function App() {
   const entryMenu = (entry: Entry, places: string[]): MenuItem[] => {
     const files = places.filter((place) => !find(place)?.folder);
     const important = files.length > 0 && files.every((place) => library.files[place]?.important);
-    const pdfs = entries.filter((item) => places.includes(item.path) && kindOf(item) === "pdf");
+    const chosen = entries.filter((item) => places.includes(item.path));
+    const fits = chosen.length > 0 && TOOLS.some((tool) => (chosen.length === 1 || tool.many) && chosen.every((item) => canTake(tool, item)));
     const one: MenuItem[] = [
       { label: "Open", icon: FolderOpen, keys: "Enter", act: () => showEntry(entry) },
       ...(entry.folder ? [{ label: "New folder inside", icon: FolderPlus, act: () => askNewFolder(entry.path) }, ...(entry.path === INBOX ? [] : [{ label: "Year and month folders...", icon: CalendarDays, act: () => askDated(entry.path) }])] : [{ label: "Open in its program", icon: ExternalLink, act: () => outside(api.openOutside(entry.path)) }]),
@@ -384,7 +397,7 @@ export function App() {
     ];
     return [
       ...(places.length === 1 ? one : []),
-      ...(pdfs.length > 1 && pdfs.length === places.length ? [{ label: "Merge into one PDF", icon: Combine, act: () => void merge(pdfs) }] : []),
+      ...(fits ? [{ label: "Tools...", icon: Wrench, act: () => go({ kind: "tools", tool: null, files: chosen.map((item) => item.path) }) }] : []),
       { label: "Move to...", icon: FolderInput, act: () => askMove(places) },
       ...(files.length ? [{ label: important ? "Remove from Important" : "Mark as Important", icon: Star, act: () => mark(files, { important: !important }) }] : []),
       { label: "Delete", icon: Trash2, keys: "Del", danger: true, apart: true, act: () => askDelete(places) },
@@ -478,6 +491,16 @@ export function App() {
             </div>
           ) : view.kind === "trash" && !query ? (
             <Trash items={library.trash} onRestore={putBack} onDelete={askDeleteForever} />
+          ) : view.kind === "tools" && !query ? (
+            <Tools
+              key={JSON.stringify(view)}
+              library={library}
+              view={view}
+              onView={go}
+              onMade={saveMade}
+              onSave={saveEdit}
+              onChanged={(changed) => { unsaved.current = changed; }}
+            />
           ) : view.kind === "settings" && !query ? (
             <Settings root={library.root} onShowLibrary={showLibrary} onChangeLibrary={changeLibrary} />
           ) : (
@@ -505,7 +528,7 @@ export function App() {
               onDrag={(event, entry) => drag(event, entry, true)}
             />
           )}
-          {!task && (!["trash", "settings"].includes(view.kind) || !!query) && (
+          {!task && (!["trash", "settings", "tools"].includes(view.kind) || !!query) && (
             <Details
               library={library}
               entries={chosen}

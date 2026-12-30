@@ -227,8 +227,16 @@ export async function comingPage(url: string, dpi: number): Promise<{ canvas: HT
   return { canvas: shown, share: rows / canvas.height, ended };
 }
 
-export async function encode(canvas: HTMLCanvasElement, type: "image/jpeg" | "image/png"): Promise<Uint8Array> {
-  const file = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.92));
+export async function encode(canvas: HTMLCanvasElement, type: "image/jpeg" | "image/png", quality = 0.92): Promise<Uint8Array> {
+  if (type === "image/jpeg") {
+    // A JPEG has no see-through parts: they would turn black.
+    const pen = canvas.getContext("2d")!;
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.globalCompositeOperation = "destination-over";
+    pen.fillStyle = "#fff";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  const file = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, quality));
   if (!file) throw new Error("The picture is too large to save.");
   return new Uint8Array(await file.arrayBuffer());
 }

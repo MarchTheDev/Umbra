@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, ChevronsUpDown, Files, Inbox, Plus, Settings, Star, Trash2, type LucideIcon } from "lucide-react";
+import { CalendarClock, ChevronRight, ChevronsUpDown, Files, Inbox, Plus, Settings, Star, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { useState, type MouseEvent, type PointerEvent } from "react";
 import type { Entry, Snapshot } from "./api";
 import icon from "../assets/umbra.svg";
@@ -44,6 +44,7 @@ export function Sidebar(props: Props) {
         <NavItem icon={Star} label="Important" active={view.kind === "important"} onClick={() => onView({ kind: "important" })} />
         <NavItem icon={CalendarClock} label="Expiring" count={expiring} warn active={view.kind === "expiring"} onClick={() => onView({ kind: "expiring" })} />
         <NavItem icon={Files} label="All files" active={view.kind === "all"} onClick={() => onView({ kind: "all" })} />
+        <NavItem icon={Wrench} label="Tools" active={view.kind === "tools"} onClick={() => onView({ kind: "tools", tool: null, files: [] })} />
         <NavItem icon={Trash2} label="Trash" active={view.kind === "trash"} onClick={() => onView({ kind: "trash" })} />
       </nav>
       <div className="sidebar-scroll">

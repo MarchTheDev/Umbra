@@ -7,12 +7,8 @@ import { comingPage, draw, encode, isUnchanged, loadPicture, paperIn, turned, UN
 import type { PagePicture } from "./pdfPages";
 import { Select } from "./Select";
 import { Sheets } from "./Sheets";
+import type { NewFile } from "./tools";
 import { Past, useUndoKey } from "./undo";
-
-export interface NewFile {
-  name: string;
-  bytes: Uint8Array;
-}
 
 interface Props {
   library: Snapshot;

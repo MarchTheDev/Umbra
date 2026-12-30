@@ -1,7 +1,7 @@
-import { PDFDocument } from "@cantoo/pdf-lib";
+import { PDFDocument, PDFRawStream } from "@cantoo/pdf-lib";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fromPictures, merged, withEdits, withPages } from "../src/pdfPages.ts";
+import { fromPictures, merged, numbered, pageRanges, shrunk, split, watermarked, withEdits, withPages } from "../src/pdfPages.ts";
 import { boxed, WHOLE } from "../src/shape.ts";
 
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (letter) => letter.charCodeAt(0));
@@ -53,4 +53,41 @@ test("a page becomes a picture and the others stay", async () => {
 
 test("a damaged PDF gives a clear problem", async () => {
   await assert.rejects(withPages(new Uint8Array([1, 2, 3]), []), /damaged/);
+});
+
+test("page ranges are read, and wrong ones explained", () => {
+  assert.deepEqual(pageRanges("1-3, 5,2 - 4", 5), [[1, 3], [5, 5], [2, 4]]);
+  assert.throws(() => pageRanges("", 5), /Type which pages/);
+  assert.throws(() => pageRanges("3-1", 5), /not a page/);
+  assert.throws(() => pageRanges("0", 5), /not a page/);
+  assert.throws(() => pageRanges("4-6", 5), /only 5 pages/);
+});
+
+test("a PDF is split into ranges or single pages", async () => {
+  const parts = await split(await pdf(10, 20, 30), "1-2, 3");
+  assert.deepEqual(parts.map((part) => part.pages), ["pages 1-2", "page 3"]);
+  assert.deepEqual(await Promise.all(parts.map((part) => pages(part.bytes))), [[[10, 0], [20, 0]], [[30, 0]]]);
+  assert.equal((await split(await pdf(10, 20, 30))).length, 3);
+});
+
+test("numbers and a watermark are written on every page", async () => {
+  const plain = await pdf(200, 300);
+  const drawn = async (bytes) => (await PDFDocument.load(bytes)).getPages().every((page) => page.node.normalizedEntries().Contents?.size() > 0);
+  assert.equal(await drawn(plain), false);
+  assert.ok(await drawn(await numbered(plain, "middle", 1)));
+  assert.ok(await drawn(await watermarked(plain, "Copia è valida", 0.2)));
+  await assert.rejects(watermarked(plain, "漢字", 0.2), /Latin/);
+  await assert.rejects(watermarked(plain, " ", 0.2), /Type the text/);
+});
+
+test("photos in a PDF get smaller, and it says so when nothing helps", async () => {
+  // The head of a JPEG of 8 by 8 is all that is needed to embed it.
+  const jpeg = new Uint8Array(5000);
+  jpeg.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 8, 0, 8, 3]);
+  const made = await fromPictures([{ bytes: jpeg, type: "image/jpeg", dpi: 72 }]);
+  const small = await shrunk(made, async () => ({ bytes: jpeg.slice(0, 1000), width: 4, height: 4 }));
+  assert.ok(small.length < made.length - 3500);
+  const photos = (await PDFDocument.load(small)).context.enumerateIndirectObjects().filter(([, object]) => object instanceof PDFRawStream && object.getContentsSize() === 1000);
+  assert.equal(photos.length, 1);
+  await assert.rejects(shrunk(made, async () => null), /can't be made much smaller/);
 });

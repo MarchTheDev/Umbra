@@ -36,6 +36,9 @@ else opens in its own program.
 **Edit:** Change text. Pull the borders of a picture or a PDF page to the paper,
 also when it lies askew, and make the paper white, grey, lighter or darker.
 
+**Tools:** Merge, split, number, watermark and shrink PDFs, put their pages in
+order, turn them into pictures or text, and convert or shrink pictures.
+
 **Scan:** Scan from the glass or the feeder. Pages show up while they are
 scanned, are cropped to the paper and saved as one PDF, or as pictures.
 
@@ -110,6 +113,8 @@ src/                         the interface
   Adjust.tsx                 borders and filters of a picture or page
   Cropper.tsx                the frame around what is kept, and its lens
   PageThumb.tsx              a small page of a PDF
+  Tools.tsx                  the tools page
+  Organise.tsx               the tool for the order of pages
   Sheets.tsx                 pages to turn, take out and put in order
   Scan.tsx                   scanning pages and saving them
   Trash.tsx                  what was deleted
@@ -132,6 +137,7 @@ src/                         the interface
   pictures.ts                drawing changed pictures and finding the paper
   shape.ts                   four corners, and making them straight
   filters.ts                 white paper, grey, brightness and contrast
+  tools.ts                   what each tool asks and does
   text.ts                    reading and writing text files
   undo.ts                    Ctrl+Z and what is not saved yet
   api.ts                     the commands of the Rust side

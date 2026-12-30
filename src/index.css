@@ -168,7 +168,7 @@ button.sidebar-heading-name:hover, .sidebar-heading-name[aria-current] { color: 
 }
 @media (max-width: 1040px) {
   .app { grid-template-columns: 208px minmax(0, 1fr); }
-  .content, .adjust, .scan { grid-template-columns: minmax(0, 1fr) 250px; }
+  .content, .adjust, .scan, .tool-page { grid-template-columns: minmax(0, 1fr) 250px; }
 }
 @media (max-width: 860px) {
   .content { grid-template-columns: minmax(0, 1fr); }

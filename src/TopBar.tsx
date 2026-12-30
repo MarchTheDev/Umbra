@@ -1,10 +1,11 @@
 import { ArrowLeft, ArrowRight, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { nameOf, type View } from "./library";
+import { TOOLS } from "./tools";
 import { WindowControls } from "./WindowControls";
 import { toggleFullScreen } from "./windowChrome";
 
-export const TITLES = { all: "All files", important: "Important", expiring: "Expiring", trash: "Trash", settings: "Settings" };
+export const TITLES = { all: "All files", important: "Important", expiring: "Expiring", trash: "Trash", settings: "Settings", tools: "Tools" };
 
 interface Props {
   view: View;
@@ -72,6 +73,10 @@ function Crumbs({ view, open, onView }: Pick<Props, "view" | "open" | "onView">)
     const parts = view.path.split("/").filter(Boolean);
     if (parts[0] !== "Inbox") steps.push({ label: "Folders", view: { kind: "folder", path: "" } });
     parts.forEach((label, index) => steps.push({ label, view: { kind: "folder", path: parts.slice(0, index + 1).join("/") } }));
+  } else if (view.kind === "tools") {
+    steps.push({ label: TITLES.tools, view: { kind: "tools", tool: null, files: view.files } });
+    const tool = TOOLS.find(({ id }) => id === view.tool);
+    if (tool) steps.push({ label: tool.title, view });
   } else {
     steps.push({ label: view.kind === "tags" ? view.tags.join(" + ") : TITLES[view.kind], view });
   }
