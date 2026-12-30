@@ -28,6 +28,16 @@
 .details-buttons { display: grid; gap: 8px; margin-top: auto; padding-top: 8px; }
 
 /* Viewer */
+.reading { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-width: 0; min-height: 0; }
+.neighbours { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.neighbours button { display: flex; flex: none; align-items: center; gap: 9px; width: 100%; height: 36px; padding: 0 10px; border-radius: var(--radius); font-weight: 600; transition: background-color 0.12s; }
+.neighbours button:hover { background: var(--hover); }
+.neighbours button:focus-visible { outline-offset: -2px; }
+.neighbours [aria-current] { background: var(--chosen); }
+.neighbours span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.neighbours svg { flex: none; }
+.neighbours .neighbours-back { height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); border-radius: 0; font-weight: 700; }
+.neighbours > div { flex: 1; min-height: 0; padding: 8px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .viewer { display: flex; flex-direction: column; min-width: 0; min-height: 0; animation: open 0.22s var(--ease); }
 @keyframes open { from { opacity: 0; transform: scale(0.985); } }
 .viewer-bar { display: flex; flex: 0 0 52px; align-items: center; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); }
@@ -84,6 +94,11 @@ textarea.text:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .scan { display: grid; grid-template-columns: minmax(0, 1fr) 288px; min-height: 0; animation: open 0.22s var(--ease); }
 .scan-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .scan-main .empty { margin-top: 24px; }
+.scan-stage { display: grid; flex: 1; place-items: center; min-height: 0; padding: 28px; background: color-mix(in srgb, var(--line) 55%, var(--ground)); }
+.coming { position: relative; max-width: 100%; height: 100%; max-height: 100%; min-height: 0; background: var(--panel); box-shadow: 0 1px 8px #0000002e; }
+.sheet-picture .coming { height: 210px; }
+.coming canvas { display: block; width: 100%; height: 100%; }
+.coming > span { position: absolute; right: -8px; left: -8px; height: 3px; border-radius: 2px; background: var(--sun); transition: top 0.2s linear; }
 .scan-status { color: var(--muted); font-size: 13px; }
 .scan-main .icon-button { margin-left: 6px; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--ground); }
@@ -91,8 +106,8 @@ textarea.text:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .choice [aria-pressed="true"] { color: var(--text); background: var(--panel); box-shadow: 0 1px 3px #0002; }
 .scan-field label, .scan-field h3 { display: block; margin-bottom: 6px; color: var(--muted); font-size: 13px; font-weight: 650; }
 .scan-row { display: flex; gap: 6px; }
-.scan-field select, .scan-field input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--ground); text-overflow: ellipsis; }
-.scan-field option { color: var(--text); background: var(--panel); }
+.scan-field .select { width: 100%; background: var(--ground); }
+.scan-field input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--ground); text-overflow: ellipsis; }
 .scan-check { display: flex; align-items: center; gap: 9px; font-weight: 600; }
 .scan-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--focus); }
 .scan-more summary { color: var(--muted); font-weight: 650; cursor: default; }

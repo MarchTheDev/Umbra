@@ -102,6 +102,7 @@ src/                         the interface
   Sidebar.tsx                Inbox, Important, folders and tags
   Files.tsx                  the files as a list or a grid
   Details.tsx                tags, dates and facts of what is selected
+  Neighbours.tsx             the list beside an open file
   Viewer.tsx                 PDFs, pictures, Word documents and text
   Editor.tsx                 editing text, pictures and PDF pages
   Cropper.tsx                the frame that crops a picture

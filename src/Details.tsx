@@ -1,4 +1,4 @@
-import { CalendarDays, ExternalLink, FolderOpen, Plus, Star, X } from "lucide-react";
+import { CalendarDays, ExternalLink, Eye, FolderOpen, Plus, Star, X } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import type { Change, Entry, Snapshot } from "./api";
 import { counted, dateText, daysUntil, endingOf, expiryText, INBOX, isInside, nameOf, parentOf, sizeText } from "./library";
@@ -54,6 +54,7 @@ export function Details({ library, entries, viewing, onMark, onNewTag, onOpen, o
       {only && (
         <div className="details-buttons">
           {only.folder && only.path !== INBOX && <button type="button" className="button" onClick={() => onDated(only)}><CalendarDays size={16} aria-hidden="true" />Year and month folders</button>}
+          {!viewing && <button type="button" className="button is-main" onClick={() => onOpen(only)}><Eye size={16} aria-hidden="true" />Open</button>}
           {!only.folder && <button type="button" className="button" onClick={() => onOpenOutside(only)}><ExternalLink size={16} aria-hidden="true" />Open in its program</button>}
           <button type="button" className="button" onClick={() => onShow(only)}><FolderOpen size={16} aria-hidden="true" />Show on disk</button>
         </div>

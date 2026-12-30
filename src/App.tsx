@@ -7,10 +7,11 @@ import { Details } from "./Details";
 import { COLOURS, Dialog, type OpenDialog } from "./Dialogs";
 import { beginDrag, lightFolder } from "./drag";
 import { canEdit, Editor } from "./Editor";
-import { Files, type Layout } from "./Files";
+import { Files, titleOf, type Layout } from "./Files";
 import { counted, INBOX, isInside, kindOf, movedPlace, movesByDate, parentOf, nameOf, rearranged, shownIn, type Sort, type View } from "./library";
 import { Menu, type MenuItem, type OpenMenu } from "./Menu";
 import { Scan, type NewFile } from "./Scan";
+import { Neighbours } from "./Neighbours";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { Trash } from "./Trash";
@@ -459,15 +460,18 @@ export function App() {
               onClose={() => leave(() => undefined)}
             />
           ) : openEntry ? (
-            <Viewer
-              root={library.root}
-              entry={openEntry}
-              onPrevious={previous && (() => showInstead(previous))}
-              onNext={next && (() => showInstead(next))}
-              onEdit={canEdit(openEntry) ? () => setTask("edit") : undefined}
-              onOpenOutside={() => outside(api.openOutside(openEntry.path))}
-              onClose={() => go(view)}
-            />
+            <div className="reading">
+              <Neighbours title={titleOf(view, query)} files={files} open={openEntry.path} onOpen={showInstead} onClose={() => go(view)} />
+              <Viewer
+                root={library.root}
+                entry={openEntry}
+                onPrevious={previous && (() => showInstead(previous))}
+                onNext={next && (() => showInstead(next))}
+                onEdit={canEdit(openEntry) ? () => setTask("edit") : undefined}
+                onOpenOutside={() => outside(api.openOutside(openEntry.path))}
+                onClose={() => go(view)}
+              />
+            </div>
           ) : view.kind === "trash" && !query ? (
             <Trash items={library.trash} onRestore={putBack} onDelete={askDeleteForever} />
           ) : (
