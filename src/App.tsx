@@ -1,12 +1,14 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { ExternalLink, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { CalendarDays, Combine, ExternalLink, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Plus, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { api, type Change, type Entry, type Snapshot, type Trashed } from "./api";
+import { api, fileUrl, type Change, type Entry, type Snapshot, type Trashed } from "./api";
 import { Details } from "./Details";
 import { COLOURS, Dialog, type OpenDialog } from "./Dialogs";
 import { beginDrag, lightFolder } from "./drag";
+import { canEdit, Editor } from "./Editor";
 import { Files, type Layout } from "./Files";
-import { counted, INBOX, isInside, movedPlace, nameOf, rearranged, shownIn, type Sort, type View } from "./library";
+import { counted, INBOX, isInside, kindOf, movedPlace, movesByDate, parentOf, nameOf, rearranged, shownIn, type Sort, type View } from "./library";
 import { Menu, type MenuItem, type OpenMenu } from "./Menu";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -40,6 +42,9 @@ export function App() {
   const [sort, setSort] = useState(() => remembered<Sort>("sort", "mine"));
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [task, setTask] = useState<"edit" | null>(null);
+  /** Whether leaving the task would lose something. */
+  const unsaved = useRef(false);
   const [toast, setToast] = useState<Toast | null>(null);
 
   const { view, open } = trail.places[trail.at];
@@ -52,8 +57,18 @@ export function App() {
   /** Runs a command and shows the library it answers with. Gives the problem back when it failed. */
   const run = useCallback(async (command: Promise<Snapshot | null>, done?: (after: Snapshot) => void): Promise<string | void> => {
     try {
-      const after = await command;
+      let after = await command;
       if (!after) return;
+      const moves = movesByDate(after, after.places);
+      if (moves.length) {
+        setLibrary(after);
+        const { places, problems } = after;
+        after = await api.fileAway(moves);
+        // When all of them moved, each new place belongs to the old one in the same position.
+        const now = after.places;
+        const before = moves.map(([place]) => place);
+        after = { ...after, places: places.map((place) => movedPlace(place, before, now)), problems: [...problems, ...after.problems] };
+      }
       setLibrary(after);
       if (after.problems.length) setToast({ text: after.problems.join(" "), problem: true });
       else done?.(after);
@@ -121,16 +136,46 @@ export function App() {
     });
   }, [library]);
 
-  const go = (view: View, open: string | null = null) => {
+  const endTask = () => {
+    unsaved.current = false;
+    setTask(null);
+  };
+  /** Leaves what is being edited, and asks first when something would be lost. */
+  const leave = (act: () => void) => {
+    const end = () => {
+      endTask();
+      act();
+    };
+    if (!unsaved.current) return end();
+    setDialog({
+      kind: "confirm",
+      title: "Throw your changes away?",
+      text: "What you changed has not been saved.",
+      button: "Throw away",
+      onConfirm: async () => end(),
+    });
+  };
+  const leaving = useRef(leave);
+  leaving.current = leave;
+  useEffect(() => {
+    const listening = getCurrentWindow().onCloseRequested((event) => {
+      if (!unsaved.current) return;
+      event.preventDefault();
+      leaving.current(() => void getCurrentWindow().destroy());
+    });
+    return () => void listening.then((stop) => stop());
+  }, []);
+
+  const go = (view: View, open: string | null = null) => leave(() => {
     if (!open) setSelected([]);
     if (!open || view !== trail.places[trail.at].view) setQuery("");
     setTrail(({ places, at }) => ({ places: [...places.slice(0, at + 1), { view, open }].slice(-50), at: Math.min(at + 1, 49) }));
-  };
-  const step = (by: number) => {
+  });
+  const step = (by: number) => leave(() => {
     setQuery("");
     setSelected([]);
     setTrail(({ places, at }) => ({ places, at: Math.max(0, Math.min(places.length - 1, at + by)) }));
-  };
+  });
   const showEntry = (entry: Entry) => {
     if (entry.folder) return go({ kind: "folder", path: entry.path });
     setSelected([entry.path]);
@@ -197,6 +242,17 @@ export function App() {
   const askRename = (entry: Entry) => askName(`Rename ${entry.folder ? "folder" : "file"}`, "Rename", nameOf(entry.path), (name) => api.rename(entry.path, name), (after) => follow([entry.path], after.places));
   const askMove = (places: string[]) =>
     setDialog({ kind: "folder", places, folders: library.entries.filter((entry) => entry.folder), onConfirm: (target) => move(places, target) });
+  const askDated = (path: string) =>
+    setDialog({
+      kind: "dated",
+      title: `Year and month folders in ${path ? nameOf(path) : "Folders"}`,
+      by: library.dated[path] ?? null,
+      onConfirm: async (by) => {
+        const direct = library.entries.filter((entry) => !entry.folder && parentOf(entry.path) === path).map((entry) => entry.path);
+        // Naming the files here lets them be put away along with the change.
+        return run(api.setDated(path, by).then((after) => ({ ...after, places: by ? direct : [] })), () => setToast({ text: by ? `${nameOf(path) || "Folders"} is now sorted by date` : "Files stay where you put them" }));
+      },
+    });
   const askTag = (tag?: string) =>
     setDialog({
       kind: "tag",
@@ -216,6 +272,25 @@ export function App() {
       button: "Delete for good",
       onConfirm: () => run(api.deleteForever(items.map((item) => item.id))),
     });
+
+  const saveEdit = (opened: Entry, bytes: Uint8Array) =>
+    run(api.replaceFile(opened, bytes), (after) => {
+      follow([opened.path], after.places);
+      endTask();
+      setToast({ text: "Saved. The version before is in the trash" });
+    });
+  const merge = async (pdfs: Entry[]) => {
+    try {
+      const [{ merged }, ...files] = await Promise.all([import("./pdfPages"), ...pdfs.map((entry) => fetch(fileUrl(library.root, entry)).then(async (answer) => new Uint8Array(await answer.arrayBuffer())))]);
+      const name = `${nameOf(pdfs[0].path).replace(/\.pdf$/i, "")} merged.pdf`;
+      await act(api.createFile(parentOf(pdfs[0].path), name, await merged(files)), (after) => {
+        setSelected(after.places);
+        setToast({ text: `Made ${nameOf(after.places[0])}` });
+      });
+    } catch (error) {
+      setToast({ text: error instanceof Error ? error.message : String(error), problem: true });
+    }
+  };
 
   const remove = (places: string[]) => {
     const known = new Set(library.trash.map((item) => item.id));
@@ -262,21 +337,23 @@ export function App() {
   const entryMenu = (entry: Entry, places: string[]): MenuItem[] => {
     const files = places.filter((place) => !find(place)?.folder);
     const important = files.length > 0 && files.every((place) => library.files[place]?.important);
+    const pdfs = entries.filter((item) => places.includes(item.path) && kindOf(item) === "pdf");
     const one: MenuItem[] = [
       { label: "Open", icon: FolderOpen, keys: "Enter", act: () => showEntry(entry) },
-      ...(entry.folder ? [{ label: "New folder inside", icon: FolderPlus, act: () => askNewFolder(entry.path) }] : [{ label: "Open in its program", icon: ExternalLink, act: () => outside(api.openOutside(entry.path)) }]),
+      ...(entry.folder ? [{ label: "New folder inside", icon: FolderPlus, act: () => askNewFolder(entry.path) }, ...(entry.path === INBOX ? [] : [{ label: "Year and month folders...", icon: CalendarDays, act: () => askDated(entry.path) }])] : [{ label: "Open in its program", icon: ExternalLink, act: () => outside(api.openOutside(entry.path)) }]),
       { label: "Show on disk", icon: Folder, act: () => outside(api.showInFolder(entry.path)) },
       { label: "Rename", icon: Pencil, keys: "F2", apart: true, act: () => askRename(entry) },
     ];
     return [
       ...(places.length === 1 ? one : []),
+      ...(pdfs.length > 1 && pdfs.length === places.length ? [{ label: "Merge into one PDF", icon: Combine, act: () => void merge(pdfs) }] : []),
       { label: "Move to...", icon: FolderInput, act: () => askMove(places) },
       ...(files.length ? [{ label: important ? "Remove from Important" : "Mark as Important", icon: Star, act: () => mark(files, { important: !important }) }] : []),
       { label: "Delete", icon: Trash2, keys: "Del", danger: true, apart: true, act: () => askDelete(places) },
     ];
   };
   const onFileMenu = (event: MouseEvent, entry: Entry | null) => {
-    if (!entry) return openMenu(event, [{ label: "Add files", icon: Plus, act: add }, { label: "New folder", icon: FolderPlus, act: () => askNewFolder(view.kind === "folder" ? view.path : "") }]);
+    if (!entry) return openMenu(event, [{ label: "Add files", icon: Plus, act: add }, { label: "New folder", icon: FolderPlus, act: () => askNewFolder(view.kind === "folder" ? view.path : "") }, ...(view.kind === "folder" && view.path !== INBOX ? [{ label: "Year and month folders...", icon: CalendarDays, act: () => askDated(view.path) }] : [])]);
     const places = selected.includes(entry.path) ? selected : [entry.path];
     setSelected(places);
     openMenu(event, entryMenu(entry, places));
@@ -312,18 +389,32 @@ export function App() {
           onView={go}
           onQuery={(text) => {
             // Searching shows a list, so an open file is left first.
-            if (open && text) go(view);
-            setSelected([]);
-            setQuery(text);
+            const search = () => {
+              setSelected([]);
+              setQuery(text);
+            };
+            leave(() => {
+              if (open && text) go(view);
+              search();
+            });
           }}
         />
         <div className="content">
-          {openEntry ? (
+          {openEntry && task === "edit" ? (
+            <Editor
+              root={library.root}
+              entry={openEntry}
+              onChanged={(changed) => { unsaved.current = changed; }}
+              onSave={saveEdit}
+              onClose={() => leave(() => undefined)}
+            />
+          ) : openEntry ? (
             <Viewer
               root={library.root}
               entry={openEntry}
               onPrevious={previous && (() => showInstead(previous))}
               onNext={next && (() => showInstead(next))}
+              onEdit={canEdit(openEntry) ? () => setTask("edit") : undefined}
               onOpenOutside={() => outside(api.openOutside(openEntry.path))}
               onClose={() => go(view)}
             />
@@ -353,7 +444,7 @@ export function App() {
               onDrag={(event, entry) => drag(event, entry, true)}
             />
           )}
-          {(view.kind !== "trash" || !!query) && (
+          {!task && (view.kind !== "trash" || !!query) && (
             <Details
               library={library}
               entries={chosen}
@@ -362,6 +453,7 @@ export function App() {
               onNewTag={(places, name) => void makeTag(places, name)}
               onOpen={showEntry}
               onOpenOutside={(entry) => outside(api.openOutside(entry.path))}
+              onDated={(entry) => askDated(entry.path)}
               onShow={(entry) => outside(api.showInFolder(entry.path))}
             />
           )}

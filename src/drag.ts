@@ -12,7 +12,8 @@ interface Drag {
   places: string[];
   /** Whether the items around it can be put in another order. */
   arrangeable: boolean;
-  onMove: (places: string[], folder: string) => Promise<unknown>;
+  /** Missing when they can't go to a folder. */
+  onMove?: (places: string[], folder: string) => Promise<unknown>;
   onArrange: (places: string[], target: string, after: boolean) => void;
 }
 
@@ -79,7 +80,7 @@ export function beginDrag(event: ReactPointerEvent<HTMLElement>, drag: Drag) {
       const rect = restRect(row);
       const card = row.offsetWidth < group.offsetWidth * 0.7;
       const ratio = card ? (x - rect.left) / rect.width : (y - rect.top) / rect.height;
-      const takes = row.dataset.dropFolder !== undefined && canMoveTo(drag.places, row.dataset.dropFolder);
+      const takes = !!drag.onMove && row.dataset.dropFolder !== undefined && canMoveTo(drag.places, row.dataset.dropFolder);
       const zone = drag.arrangeable ? dropZone(ratio, card ? rect.width : rect.height, takes, held?.row === row ? held.zone : null) : "into";
       held = { row, zone };
       if (zone !== "into") {
@@ -95,7 +96,7 @@ export function beginDrag(event: ReactPointerEvent<HTMLElement>, drag: Drag) {
     clearArrangement();
     const target = (row?.dataset.dropFolder !== undefined ? row : hit?.closest<HTMLElement>(FOLDER)) ?? null;
     const place = target?.dataset.dropFolder;
-    const takes = place !== undefined && canMoveTo(drag.places, place);
+    const takes = !!drag.onMove && place !== undefined && canMoveTo(drag.places, place);
     lightFolder(takes ? target : null);
     if (!takes) return drag.places.length > 1 ? counted(drag.places.length, "item") : "";
     folder = place;
@@ -134,7 +135,7 @@ export function beginDrag(event: ReactPointerEvent<HTMLElement>, drag: Drag) {
     if (beside) {
       settleArrangement();
       drag.onArrange(drag.places, beside.place, beside.after);
-    } else if (folder !== null) {
+    } else if (folder !== null && drag.onMove) {
       // It sinks into the folder, and is gone from here once the library says so.
       const sink = motionAllowed() ? source.animate([{}, { opacity: 0, scale: "0.85" }], { duration: 150, easing: "ease-in", fill: "forwards" }) : null;
       void drag.onMove(drag.places, folder).finally(() => sink?.cancel());

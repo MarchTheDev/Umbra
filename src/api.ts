@@ -22,12 +22,16 @@ export interface Trashed {
   deleted: number;
 }
 
+/** How files are put into folders for their date. */
+export type Dated = "year" | "month";
+
 export interface Snapshot {
   root: string;
   entries: Entry[];
   tags: Record<string, string>;
   files: Record<string, Marks>;
   order: Record<string, string[]>;
+  dated: Record<string, Dated>;
   trash: Trashed[];
   places: string[];
   problems: string[];
@@ -38,6 +42,12 @@ export interface Change {
   expires?: string;
   addTag?: string;
   removeTag?: string;
+}
+
+/** Sends the bytes of a file as they are, and where it goes in a header, which only takes plain letters. */
+function send(command: string, target: object, bytes: Uint8Array): Promise<Snapshot> {
+  const plain = JSON.stringify(target).replace(/[^ -~]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return invoke<Snapshot>(command, bytes, { headers: { target: plain } });
 }
 
 /** The commands in src-tauri/src/commands.rs. */
@@ -58,6 +68,10 @@ export const api = {
   delete: (places: string[]) => invoke<Snapshot>("delete", { places }),
   restore: (ids: string[]) => invoke<Snapshot>("restore", { ids }),
   deleteForever: (ids: string[]) => invoke<Snapshot>("delete_forever", { ids }),
+  fileAway: (moves: [place: string, inside: string][]) => invoke<Snapshot>("file_away", { moves }),
+  setDated: (folder: string, by: Dated | null) => invoke<Snapshot>("set_dated", { folder, by }),
+  createFile: (folder: string, name: string, bytes: Uint8Array) => send("create_file", { folder, name }, bytes),
+  replaceFile: ({ path, modified }: Entry, bytes: Uint8Array) => send("replace_file", { place: path, modified }, bytes),
   openOutside: (place: string) => invoke<void>("open_outside", { place }),
   showInFolder: (place: string) => invoke<void>("show_in_folder", { place }),
 };

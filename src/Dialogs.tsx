@@ -1,9 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { Entry } from "./api";
+import type { Dated, Entry } from "./api";
 import { FolderShape } from "./FileIcon";
 import { canMoveTo, INBOX, nameOf } from "./library";
 
 export const COLOURS = ["blue", "green", "orange", "purple", "red", "teal", "yellow", "slate"];
+
+const DATED: { value: Dated | null; label: string; example: string }[] = [
+  { value: "month", label: "Years and months", example: "2026 / 12 December" },
+  { value: "year", label: "Years", example: "2026" },
+  { value: null, label: "Off", example: "Folders already made stay" },
+];
 
 /** What a dialog does when confirmed. A text answer is shown as the problem, and the dialog stays. */
 type Confirm<T extends unknown[] = []> = (...value: T) => Promise<string | void>;
@@ -12,12 +18,14 @@ export type OpenDialog =
   | { kind: "name"; title: string; button: string; value: string; onConfirm: Confirm<[string]> }
   | { kind: "tag"; title: string; name: string; colour: string; onConfirm: Confirm<[string, string]>; onDelete?: () => void }
   | { kind: "folder"; places: string[]; folders: Entry[]; onConfirm: Confirm<[string]> }
+  | { kind: "dated"; title: string; by: Dated | null; onConfirm: Confirm<[Dated | null]> }
   | { kind: "confirm"; title: string; text: string; button: string; onConfirm: Confirm };
 
 export function Dialog({ dialog, onClose }: { dialog: OpenDialog; onClose: () => void }) {
   const [name, setName] = useState(dialog.kind === "name" ? dialog.value : dialog.kind === "tag" ? dialog.name : "");
   const [colour, setColour] = useState(dialog.kind === "tag" ? dialog.colour : "");
   const [folder, setFolder] = useState<string | null>(null);
+  const [by, setBy] = useState<Dated | null>(dialog.kind === "dated" ? (dialog.by ?? "month") : null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -29,7 +37,9 @@ export function Dialog({ dialog, onClose }: { dialog: OpenDialog; onClose: () =>
         ? dialog.onConfirm(name, colour)
         : dialog.kind === "folder"
           ? dialog.onConfirm(folder!)
-          : dialog.onConfirm());
+          : dialog.kind === "dated"
+            ? dialog.onConfirm(by)
+            : dialog.onConfirm());
     setBusy(false);
     if (answer) setProblem(answer);
     else onClose();
@@ -40,8 +50,8 @@ export function Dialog({ dialog, onClose }: { dialog: OpenDialog; onClose: () =>
   };
 
   const title = dialog.kind === "folder" ? "Move to" : dialog.title;
-  const button = dialog.kind === "folder" ? "Move" : dialog.kind === "tag" ? "Save" : dialog.button;
-  const ready = dialog.kind === "confirm" || (dialog.kind === "folder" ? folder !== null : !!name.trim());
+  const button = dialog.kind === "folder" ? "Move" : dialog.kind === "tag" || dialog.kind === "dated" ? "Save" : dialog.button;
+  const ready = dialog.kind === "confirm" || dialog.kind === "dated" || (dialog.kind === "folder" ? folder !== null : !!name.trim());
 
   return (
     <Frame title={title} onClose={onClose}>
@@ -59,8 +69,22 @@ export function Dialog({ dialog, onClose }: { dialog: OpenDialog; onClose: () =>
           </fieldset>
         )}
         {dialog.kind === "folder" && <FolderPicker places={dialog.places} folders={dialog.folders} chosen={folder} onChoose={setFolder} />}
+        {dialog.kind === "dated" && (
+          <>
+            <p>Files here go into a folder for the date they were last changed. Files you add later do too.</p>
+            <div className="options" role="radiogroup" aria-label="Folders by date">
+              {DATED.map(({ value, label, example }) => (
+                <label key={label}>
+                  <input type="radio" name="dated" checked={by === value} onChange={() => setBy(value)} />
+                  <span>{label}</span>
+                  <small>{example}</small>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
         {dialog.kind === "confirm" && <p>{dialog.text}</p>}
-        {problem && (dialog.kind === "folder" || dialog.kind === "confirm") && <p className="problem" role="alert">{problem}</p>}
+        {problem && dialog.kind !== "name" && dialog.kind !== "tag" && <p className="problem" role="alert">{problem}</p>}
         <footer>
           {dialog.kind === "tag" && dialog.onDelete && (
             <button type="button" className="button is-danger is-first" onClick={() => { onClose(); dialog.onDelete!(); }}>Delete tag</button>

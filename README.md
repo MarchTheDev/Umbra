@@ -27,11 +27,17 @@ coloured tags, and an expiry date to be reminded 60 days ahead.
 **Find:** Search names, folders and tags across the whole library (`Ctrl + K`),
 or pick several tags to see the files that have them all.
 
+**Sort by date:** A folder can sort its files into year, or year and month,
+folders by the date they were last changed. Files added later follow.
+
 **View:** PDFs, pictures, Word documents and text open inside Umbra. Anything
 else opens in its own program.
 
-**Undo:** Deleted files wait in the trash for 30 days and can be put back with
-their tags.
+**Edit:** Change text, crop and turn pictures, and put the pages of a PDF in
+order, turn them or take them out. Several PDFs can be merged into one.
+
+**Undo:** Deleted files, and the version before an edit, wait in the trash for 30
+days and can be put back.
 
 ## Install
 
@@ -93,6 +99,9 @@ src/                         the interface
   Files.tsx                  the files as a list or a grid
   Details.tsx                tags, dates and facts of what is selected
   Viewer.tsx                 PDFs, pictures, Word documents and text
+  Editor.tsx                 editing text, pictures and PDF pages
+  Cropper.tsx                the frame that crops a picture
+  Sheets.tsx                 pages to turn, take out and put in order
   Trash.tsx                  what was deleted
   Dialogs.tsx                names, tags, moving and confirming
   Menu.tsx                   right-click menus
@@ -106,6 +115,9 @@ src/                         the interface
   motion.ts                  whether movement is wanted
   library.ts                 sorting, filtering, names and dates
   pdf.ts                     reading and drawing PDFs
+  pdfPages.ts                writing PDFs
+  pictures.ts                cropping, turning and finding the paper
+  text.ts                    reading and writing text files
   api.ts                     the commands of the Rust side
   globals.d.ts               types for values the build puts in
   index.css                  colours, side bar and top bar

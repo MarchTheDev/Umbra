@@ -1,4 +1,4 @@
-import type { Entry, Marks, Snapshot } from "./api";
+import type { Dated, Entry, Marks, Snapshot } from "./api";
 
 export const INBOX = "Inbox";
 /** Files show under Expiring this many days ahead. */
@@ -103,6 +103,24 @@ export function rearranged(names: string[], moving: string[], target: string, af
 export function movedPlace(place: string, before: string[], after: string[]): string {
   const at = before.findIndex((moved) => place === moved || place.startsWith(`${moved}/`));
   return at < 0 || before.length !== after.length ? place : after[at] + place.slice(before[at].length);
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The folder for a date: `2026`, or `2026/12 December`, which sorts by month. */
+export function datedFolder(time: number, by: Dated): string {
+  const date = new Date(time);
+  const month = date.getMonth();
+  return by === "year" ? `${date.getFullYear()}` : `${date.getFullYear()}/${String(month + 1).padStart(2, "0")} ${MONTHS[month]}`;
+}
+
+/** Which of these files lie in a folder that puts its files into folders for their dates, and where they go. */
+export function movesByDate({ entries, dated }: Pick<Snapshot, "entries" | "dated">, places: string[]): [place: string, inside: string][] {
+  const wanted = new Set(places);
+  return entries.flatMap((entry) => {
+    const by = dated[parentOf(entry.path)];
+    return by && !entry.folder && wanted.has(entry.path) ? [[entry.path, datedFolder(entry.modified, by)] as [string, string]] : [];
+  });
 }
 
 /** Whether these can be moved into the folder: not where they are, and no folder into itself. */

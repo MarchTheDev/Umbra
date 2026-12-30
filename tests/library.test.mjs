@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canMoveTo, daysUntil, endingOf, expiryText, isExpiring, kindOf, movedPlace, parentOf, rearranged, shownIn, sizeText, sorted } from "../src/library.ts";
+import { canMoveTo, datedFolder, daysUntil, endingOf, expiryText, isExpiring, kindOf, movedPlace, movesByDate, parentOf, rearranged, shownIn, sizeText, sorted } from "../src/library.ts";
 
 const file = (path, size = 1, modified = 1) => ({ path, folder: false, size, modified });
 const folder = (path) => ({ path, folder: true, size: 0, modified: 1 });
@@ -81,4 +81,13 @@ test("a place follows the folder it is in", () => {
 
 test("sizes are short", () => {
   assert.deepEqual([0, 1023, 1536, 5_242_880].map(sizeText), ["0 B", "1023 B", "1.5 KB", "5.0 MB"]);
+});
+
+test("files directly in a dated folder go to their year and month", () => {
+  const time = new Date(2026, 11, 30, 23, 30).getTime();
+  assert.equal(datedFolder(time, "year"), "2026");
+  assert.equal(datedFolder(new Date(2025, 2, 1).getTime(), "month"), "2025/03 March");
+  const snapshot = { entries: [folder("Bills/2025"), file("Bills/a.pdf", 1, time), file("Bills/2025/b.pdf", 1, time), file("c.pdf", 1, time)], dated: { Bills: "month" } };
+  assert.deepEqual(movesByDate(snapshot, snapshot.entries.map((entry) => entry.path)), [["Bills/a.pdf", "2026/12 December"]]);
+  assert.deepEqual(movesByDate(snapshot, ["c.pdf"]), []);
 });

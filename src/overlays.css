@@ -47,3 +47,8 @@ dialog footer .is-first { margin-right: auto; }
 .toast button { display: grid; flex: none; place-items: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 7px; color: #fff; font-weight: 700; }
 .toast button:not([aria-label]) { color: #ffd38a; }
 .toast button:hover { background: #ffffff1f; }
+.options { display: grid; margin-top: 14px; }
+.options label { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: var(--radius); font-weight: 600; }
+.options label:hover { background: var(--hover); }
+.options input { width: 16px; height: 16px; margin: 0; accent-color: var(--focus); }
+.options small { color: var(--muted); font-size: 13px; }

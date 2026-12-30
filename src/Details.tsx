@@ -1,7 +1,7 @@
-import { ExternalLink, FolderOpen, Plus, Star, X } from "lucide-react";
+import { CalendarDays, ExternalLink, FolderOpen, Plus, Star, X } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import type { Change, Entry, Snapshot } from "./api";
-import { counted, dateText, daysUntil, endingOf, expiryText, isInside, nameOf, parentOf, sizeText } from "./library";
+import { counted, dateText, daysUntil, endingOf, expiryText, INBOX, isInside, nameOf, parentOf, sizeText } from "./library";
 import { Thumbnail } from "./Thumbnail";
 
 interface Props {
@@ -15,9 +15,10 @@ interface Props {
   onOpen: (entry: Entry) => void;
   onOpenOutside: (entry: Entry) => void;
   onShow: (entry: Entry) => void;
+  onDated: (entry: Entry) => void;
 }
 
-export function Details({ library, entries, viewing, onMark, onNewTag, onOpen, onOpenOutside, onShow }: Props) {
+export function Details({ library, entries, viewing, onMark, onNewTag, onOpen, onOpenOutside, onShow, onDated }: Props) {
   const files = entries.filter((entry) => !entry.folder);
   const places = files.map((entry) => entry.path);
   const only = entries.length === 1 ? entries[0] : null;
@@ -52,6 +53,7 @@ export function Details({ library, entries, viewing, onMark, onNewTag, onOpen, o
       )}
       {only && (
         <div className="details-buttons">
+          {only.folder && only.path !== INBOX && <button type="button" className="button" onClick={() => onDated(only)}><CalendarDays size={16} aria-hidden="true" />Year and month folders</button>}
           {!only.folder && <button type="button" className="button" onClick={() => onOpenOutside(only)}><ExternalLink size={16} aria-hidden="true" />Open in its program</button>}
           <button type="button" className="button" onClick={() => onShow(only)}><FolderOpen size={16} aria-hidden="true" />Show on disk</button>
         </div>

@@ -1,12 +1,12 @@
-import { ChevronLeft, ChevronRight, ExternalLink, Minus, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Minus, Pencil, Plus, X } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
 import { fileUrl, type Entry } from "./api";
 import { FileIcon } from "./FileIcon";
 import { kindOf, nameOf, type Kind } from "./library";
 import { drawPage, openPdf } from "./pdf";
+import { LARGEST_TEXT, readText } from "./text";
 
-const LARGEST_TEXT = 2 * 1024 * 1024;
 const ZOOMS: Kind[] = ["pdf", "image"];
 
 interface Props {
@@ -15,11 +15,13 @@ interface Props {
   /** Goes to the file before or after this one; missing at the ends. */
   onPrevious?: () => void;
   onNext?: () => void;
+  /** Missing when Umbra can't change this kind of file. */
+  onEdit?: () => void;
   onOpenOutside: () => void;
   onClose: () => void;
 }
 
-export function Viewer({ root, entry, onPrevious, onNext, onOpenOutside, onClose }: Props) {
+export function Viewer({ root, entry, onPrevious, onNext, onEdit, onOpenOutside, onClose }: Props) {
   const [zoom, setZoom] = useState(1);
   const [problem, setProblem] = useState("");
   const kind = kindOf(entry);
@@ -53,6 +55,7 @@ export function Viewer({ root, entry, onPrevious, onNext, onOpenOutside, onClose
             <button type="button" className="icon-button" title="Larger" aria-label="Larger" onClick={() => change(0.25)}><Plus size={17} /></button>
           </div>
         )}
+        {onEdit && !problem && <button type="button" className="button" onClick={onEdit}><Pencil size={15} aria-hidden="true" />Edit</button>}
         <button type="button" className="icon-button" title="Close (Esc)" aria-label="Close" onClick={onClose}><X size={19} /></button>
       </div>
       {problem || kind === "sheet" || kind === "other" ? (
@@ -170,16 +173,8 @@ function Text({ url, size, onFail }: ShowProps & { size: number }) {
   useEffect(() => {
     const stop = new AbortController();
     if (size > LARGEST_TEXT) return onFail("This text is too long to show here");
-    fetch(url, { signal: stop.signal })
-      .then(async (answer) => {
-        if (!answer.ok) throw new Error();
-        const data = await answer.arrayBuffer();
-        try {
-          setText(new TextDecoder("utf-8", { fatal: true }).decode(data));
-        } catch {
-          setText(new TextDecoder("windows-1252").decode(data));
-        }
-      })
+    readText(url, stop.signal)
+      .then((file) => setText(file.text))
       .catch(() => !stop.signal.aborted && onFail("This file could not be read"));
     return () => stop.abort();
   }, [url, size]);
