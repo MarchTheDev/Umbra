@@ -129,6 +129,8 @@ button.sidebar-heading-name:hover, .sidebar-heading-name[aria-current] { color: 
 .sidebar-foot { display: flex; gap: 2px; }
 .library-button { display: flex; flex: 1; align-items: center; justify-content: space-between; min-width: 0; height: 38px; padding: 0 10px; border-radius: var(--radius); color: var(--shade-text); font-weight: 600; }
 .settings-button { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: var(--radius); color: var(--shade-muted); transition: background-color 0.15s, color 0.15s; }
+.settings-button.has-update { position: relative; }
+.settings-button.has-update::after { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--sun); content: ""; }
 .settings-button:hover { color: #fff; background: #ffffff12; }
 .settings-button[aria-current] { color: var(--sun); background: var(--shade-raised); }
 .library-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

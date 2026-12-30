@@ -47,6 +47,15 @@ dialog footer .is-first { margin-right: auto; }
 .folder-picker span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .toast-place { position: fixed; z-index: 40; bottom: 22px; left: 50%; max-width: min(560px, calc(100vw - 48px)); transform: translateX(-50%); }
+.update-notice { position: fixed; z-index: 39; right: 22px; bottom: 22px; display: flex; flex-wrap: wrap; gap: 8px; width: 350px; padding: 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); box-shadow: var(--shadow); animation: toast 0.3s var(--ease); }
+.update-notice > strong { font-size: 15px; font-weight: 750; }
+.update-notice > p, .update-notice > strong { flex-basis: 100%; }
+.update-notice > p:not(.problem) { margin-bottom: 4px; color: var(--muted); }
+.update-notice > .button:last-child { margin-left: auto; }
+.update-progress { position: relative; flex: 1; min-width: 200px; padding-top: 12px; }
+.update-progress::before, .update-progress > span { position: absolute; inset: 0 0 auto; height: 6px; border-radius: 3px; background: var(--line); content: ""; }
+.update-progress > span { background: var(--sun); transform-origin: 0 50%; transition: transform 0.2s linear; }
+.update-progress small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .toast { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 6px 7px 6px 16px; border-radius: 11px; color: #fff; background: #2b344b; box-shadow: var(--shadow); font-weight: 600; animation: toast 0.26s var(--ease); }
 @keyframes toast { from { opacity: 0; transform: translateY(16px) scale(0.97); } }
 .toast.is-problem { background: #8f2630; }

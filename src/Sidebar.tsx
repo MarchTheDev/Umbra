@@ -10,6 +10,7 @@ import { useMark } from "./motion";
 interface Props {
   library: Snapshot;
   view: View;
+  hasUpdate: boolean;
   onView: (view: View) => void;
   onNewFolder: (folder: string) => void;
   onNewTag: () => void;
@@ -20,7 +21,7 @@ interface Props {
 }
 
 export function Sidebar(props: Props) {
-  const { library, view, onView, onNewFolder, onNewTag, onTagMenu, onLibraryMenu } = props;
+  const { library, view, hasUpdate, onView, onNewFolder, onNewTag, onTagMenu, onLibraryMenu } = props;
   const bar = useRef<HTMLElement>(null);
   useMark(bar, ":is(.nav-item, .folder-row)[aria-current]");
   const folders = library.entries.filter((entry) => entry.folder);
@@ -69,7 +70,7 @@ export function Sidebar(props: Props) {
           <span>{library.root.split(/[\\/]/).filter(Boolean).pop()}</span>
           <ChevronsUpDown size={15} aria-hidden="true" />
         </button>
-        <button type="button" className="settings-button" title="Settings" aria-label="Settings" aria-current={view.kind === "settings" ? "page" : undefined} onClick={() => onView({ kind: "settings" })}><Settings size={17} strokeWidth={1.8} /></button>
+        <button type="button" className={`settings-button${hasUpdate ? " has-update" : ""}`} title={hasUpdate ? "Settings, a new version is out" : "Settings"} aria-label="Settings" aria-current={view.kind === "settings" ? "page" : undefined} onClick={() => onView({ kind: "settings" })}><Settings size={17} strokeWidth={1.8} /></button>
       </div>
     </aside>
   );

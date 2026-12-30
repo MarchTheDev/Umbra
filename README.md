@@ -47,6 +47,10 @@ and the version before an edit, wait in the trash for 30 days.
 
 **Settings:** Light, dark or the theme of your system, and how large everything is.
 
+**Update:** Umbra asks GitHub for a new version when it starts and installs it
+when you say so. You can turn that off in the settings. It is the only thing
+Umbra uses the internet for.
+
 ## Install
 
 | System | File |
@@ -62,6 +66,10 @@ and the version before an edit, wait in the trash for 30 days.
 Windows 10 and 11 already have the WebView2 runtime Umbra draws its interface
 with. On Linux, install WebKitGTK 4.1, and SANE's `scanimage` if you want to scan
 (`sane-utils`, `sane-backends` or `sane`). The packages bring both.
+
+Umbra updates itself when it was installed with the setup file, or runs as
+`Umbra.exe` or as an AppImage. It hands `.deb` and `.rpm` packages to the
+installer of your system. For the others it opens the download page.
 
 ## Where your files live
 
@@ -120,7 +128,8 @@ src/                         the interface
   Sheets.tsx                 pages to turn, take out and put in order
   Scan.tsx                   scanning pages and saving them
   Trash.tsx                  what was deleted
-  Settings.tsx               theme, size and library folder
+  Settings.tsx               theme, size, library folder and updates
+  UpdateNotice.tsx           the message about a new version
   Dialogs.tsx                names, tags, moving and confirming
   Menu.tsx                   menus
   Select.tsx                 a choice that opens as a menu
@@ -142,6 +151,7 @@ src/                         the interface
   ranges.ts                  pages written as 1-3, 5
   toolbox.ts                 what each tool asks and does
   text.ts                    reading and writing text files
+  updates.ts                 looking for a new version
   undo.ts                    Ctrl+Z and what is not saved yet
   api.ts                     the commands of the Rust side
   globals.d.ts               types for values the build puts in
@@ -163,6 +173,7 @@ src-tauri/                   the Rust side
   src/files.rs               listing, copying and naming files
   src/marks.rs               tags, stars, dates and order
   src/trash.rs               deleting and putting back
+  src/update.rs              finding and installing a new version
   src/scan/mod.rs            scan settings and handing on pages
   src/scan/windows.rs        scanning through Windows
   src/scan/wia.rs            the same, page by page as it comes

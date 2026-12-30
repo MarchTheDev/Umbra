@@ -1,8 +1,10 @@
-import { FileText, FolderInput, FolderOpen } from "lucide-react";
+import { FileText, FolderInput, FolderOpen, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { saveLook, savedLook, SIZES, type Look } from "./look";
 import { morph } from "./motion";
 import { Select } from "./Select";
+import { UpdateButtons } from "./UpdateNotice";
+import { looksByItself, setLooksByItself, type Updates } from "./updates";
 
 const THEMES: { value: Look["theme"]; label: string }[] = [
   { value: "system", label: "System" },
@@ -11,6 +13,9 @@ const THEMES: { value: Look["theme"]; label: string }[] = [
 ];
 
 interface Props {
+  updates: Updates;
+  onInstallUpdate: () => void;
+  onShowRelease: () => void;
   /** Where the library lies on the disk. */
   root: string;
   onShowLibrary: () => void;
@@ -18,8 +23,9 @@ interface Props {
   onShowReport: () => void;
 }
 
-export function Settings({ root, onShowLibrary, onChangeLibrary, onShowReport }: Props) {
+export function Settings({ updates, onInstallUpdate, onShowRelease, root, onShowLibrary, onChangeLibrary, onShowReport }: Props) {
   const [look, setLook] = useState(savedLook);
+  const [byItself, setByItself] = useState(looksByItself);
   const change = (part: Partial<Look>) => {
     const next = { ...look, ...part };
     morph("look", () => {
@@ -65,7 +71,22 @@ export function Settings({ root, onShowLibrary, onChangeLibrary, onShowReport }:
           </div>
           <button type="button" className="button" onClick={onShowReport}><FileText size={16} aria-hidden="true" />Show</button>
         </div>
-        <p className="settings-version">Umbra {__APP_VERSION__}</p>
+        <div className="setting">
+          <div>
+            <h2>Updates</h2>
+            <p>{updates.found ? `Umbra ${updates.found.version} is out. You have ${__APP_VERSION__}.` : updates.state === "newest" ? `Umbra ${__APP_VERSION__} is the newest version.` : `You have Umbra ${__APP_VERSION__}.`}</p>
+            {updates.problem && !updates.found && <p className="problem" role="alert">{updates.problem}</p>}
+            <label className="scan-check">
+              <input type="checkbox" checked={byItself} onChange={(event) => { setByItself(event.target.checked); setLooksByItself(event.target.checked); }} />
+              Look for a new version when Umbra starts
+            </label>
+          </div>
+          {updates.found ? (
+            <div className="update-buttons"><UpdateButtons updates={updates} onInstall={onInstallUpdate} onShowRelease={onShowRelease} /></div>
+          ) : (
+            <button type="button" className="button" disabled={updates.state === "looking"} onClick={() => void updates.look()}><RefreshCw size={16} aria-hidden="true" />{updates.state === "looking" ? "Looking..." : "Look now"}</button>
+          )}
+        </div>
       </div>
     </section>
   );

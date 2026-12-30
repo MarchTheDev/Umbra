@@ -22,4 +22,6 @@
 .setting > div { flex: 1; min-width: 0; margin-right: 12px; }
 .setting .select { width: 104px; }
 .settings .setting-path { overflow-wrap: anywhere; user-select: text; }
-.settings p.settings-version { padding-top: 18px; border-top: 1px solid var(--line); }
+.settings p.problem { color: var(--danger); }
+.settings .scan-check { margin-top: 10px; }
+.setting > .update-buttons { display: flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 300px; margin-right: 0; }
