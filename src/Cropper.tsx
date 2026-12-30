@@ -144,7 +144,8 @@ export function Cropper({ picture, edit, onChange }: { picture: Drawable; edit: 
                 aria-label={`Move the ${name}`}
                 onPointerDown={(event) => pull(event, moves)}
                 onKeyDown={(event) => onKey(event, moves)}
-                onBlur={() => setHeld(null)}
+                // Pressing another handle takes the focus from this one, and that one keeps its lens.
+                onBlur={() => setHeld((now) => (now === moves ? null : now))}
               />
             );
           })}
