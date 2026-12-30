@@ -124,6 +124,9 @@ src-tauri/                   the Rust side
   src/files.rs               listing, copying and naming files
   src/marks.rs               tags, stars, dates and order
   src/trash.rs               deleting and putting back
+  src/scan/mod.rs            scan settings and handing on pages
+  src/scan/windows.rs        scanning through Windows
+  src/scan/linux.rs          scanning through SANE
 packaging/
   version.mjs                copies VERSION to the files that repeat it
   release-notes.md           the text on a new draft release

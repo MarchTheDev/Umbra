@@ -1,9 +1,9 @@
 //! What the window can ask for. Every command answers with the library as it is afterwards.
 
-use crate::{files, library::{Change, Library, Snapshot}, marks::Dated, trash};
+use crate::{files::{self, APP_FOLDER}, library::{Change, Library, Snapshot}, marks::Dated, scan::{self, Page, Scanner, Settings, Stop}, trash};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{fs, path::{Path, PathBuf}, sync::{Mutex, MutexGuard, PoisonError}};
-use tauri::{AppHandle, Manager, State, ipc::{InvokeBody, Request}};
+use tauri::{AppHandle, Manager, State, ipc::{Channel, InvokeBody, Request}};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -38,6 +38,8 @@ fn remembered(app: &AppHandle) -> Result<PathBuf, String> {
 fn open(app: &AppHandle, current: &Current, root: &Path) -> Answer {
     let snapshot = Library::open(root)?.snapshot()?;
     trash::clear_old(root);
+    // Pages of a scan that was never saved.
+    let _ = fs::remove_dir_all(root.join(APP_FOLDER).join("scan"));
     // The viewer reads files through the web view, which may only see the library.
     app.asset_protocol_scope().allow_directory(root, true).map_err(files::message)?;
     let note = remembered(app)?;
@@ -180,6 +182,40 @@ struct OpenedFile {
 pub fn replace_file(current: State<Current>, request: Request) -> Answer {
     let (OpenedFile { place, modified }, bytes) = unpack(&request)?;
     current.change(|library| library.replace(&place, modified, &bytes))
+}
+
+#[tauri::command(async)]
+pub fn find_scanners() -> Result<Vec<Scanner>, String> {
+    scan::find()
+}
+
+/// Where scanned pages wait until they are saved.
+fn scans(current: &Current) -> Result<PathBuf, String> {
+    Ok(current.lock().as_deref().ok_or("No library is open.")?.join(APP_FOLDER).join("scan"))
+}
+
+#[tauri::command(async)]
+pub fn scan(current: State<Current>, stop: State<Stop>, settings: Settings, on_page: Channel<Page>) -> Result<(), String> {
+    stop.set(false);
+    let home = scans(&current)?;
+    let folder = (1..).map(|count| home.join(count.to_string())).find(|folder| !folder.exists()).unwrap_or(home);
+    fs::create_dir_all(&folder).map_err(files::message)?;
+    scan::scan(&settings, &folder, &stop, &mut |page| {
+        let _ = on_page.send(page);
+    })
+}
+
+#[tauri::command]
+pub fn stop_scan(stop: State<Stop>) {
+    stop.set(true);
+}
+
+#[tauri::command(async)]
+pub fn clear_scans(current: State<Current>) -> Result<(), String> {
+    match fs::remove_dir_all(scans(&current)?) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(files::message(error)),
+        _ => Ok(()),
+    }
 }
 
 /// Opens a file in the program the system uses for it.

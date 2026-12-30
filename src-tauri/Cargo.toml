@@ -16,6 +16,9 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = ["Devices_Enumeration", "Devices_Scanners", "Foundation_Collections", "Graphics_Printing", "Storage", "Storage_Search", "Storage_Streams"] }
+
 [profile.release]
 codegen-units = 1
 lto = true

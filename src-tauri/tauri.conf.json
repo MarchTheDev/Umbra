@@ -46,6 +46,14 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
+    "linux": {
+      "deb": {
+        "depends": ["sane-utils"]
+      },
+      "rpm": {
+        "depends": ["sane-backends"]
+      }
+    },
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico"

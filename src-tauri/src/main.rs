@@ -5,6 +5,7 @@ mod commands;
 mod files;
 mod library;
 mod marks;
+mod scan;
 mod trash;
 
 fn main() {
@@ -12,6 +13,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(commands::Current::default())
+        .manage(scan::Stop::default())
         .invoke_handler(tauri::generate_handler![
             commands::reopen_library,
             commands::choose_library,
@@ -33,6 +35,10 @@ fn main() {
             commands::set_dated,
             commands::create_file,
             commands::replace_file,
+            commands::find_scanners,
+            commands::scan,
+            commands::stop_scan,
+            commands::clear_scans,
             commands::open_outside,
             commands::show_in_folder,
         ])
