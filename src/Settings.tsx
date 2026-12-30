@@ -1,4 +1,4 @@
-import { FolderInput, FolderOpen } from "lucide-react";
+import { FileText, FolderInput, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { saveLook, savedLook, SIZES, type Look } from "./look";
 import { Select } from "./Select";
@@ -14,9 +14,10 @@ interface Props {
   root: string;
   onShowLibrary: () => void;
   onChangeLibrary: () => void;
+  onShowReport: () => void;
 }
 
-export function Settings({ root, onShowLibrary, onChangeLibrary }: Props) {
+export function Settings({ root, onShowLibrary, onChangeLibrary, onShowReport }: Props) {
   const [look, setLook] = useState(savedLook);
   const change = (part: Partial<Look>) => {
     const next = { ...look, ...part };
@@ -53,6 +54,13 @@ export function Settings({ root, onShowLibrary, onChangeLibrary }: Props) {
           </div>
           <button type="button" className="button" onClick={onShowLibrary}><FolderOpen size={16} aria-hidden="true" />Show on disk</button>
           <button type="button" className="button" onClick={onChangeLibrary}><FolderInput size={16} aria-hidden="true" />Change</button>
+        </div>
+        <div className="setting">
+          <div>
+            <h2>Scan report</h2>
+            <p>What the scanner answered during the last scan. Useful when scanning is slow or fails.</p>
+          </div>
+          <button type="button" className="button" onClick={onShowReport}><FileText size={16} aria-hidden="true" />Show</button>
         </div>
         <p className="settings-version">Umbra {__APP_VERSION__}</p>
       </div>

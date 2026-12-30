@@ -1,7 +1,7 @@
 //! Scanning through Windows Image Acquisition. It writes a page bit by bit, so the window can show it while it comes and
 //! end it where the paper ends.
 
-use super::super::{COMING, Mode, Pages, Settings, Stop};
+use super::super::{COMING, Mode, Pages, Settings, Stop, note};
 use std::{
     fs,
     mem::ManuallyDrop,
@@ -177,6 +177,7 @@ fn prepare(source: &Item, settings: &Settings) -> Result<i32> {
     let size = settings.paper.size();
     // A scanner that finds the end of the paper by itself needs no more help.
     if size.is_none() && settings.feeder && source.set(WIA_IPS_PAGE_SIZE, WIA_PAGE_AUTO as i32).is_ok() {
+        note("WIA: the scanner says it finds the end of the paper");
         return Ok(dpi);
     }
     // In thousandths of an inch.
@@ -186,9 +187,11 @@ fn prepare(source: &Item, settings: &Settings) -> Result<i32> {
         // A feeder can pull small paper in at any side, so it looks at the whole width.
         let across = size.filter(|_| !settings.feeder).map_or(width, |(across, _)| length(across).min(width));
         let down = size.map_or(height, |(_, down)| length(down).min(height));
+        note(format!("WIA: asked for {across} x {down} of {width} x {height}"));
         for (id, number) in [(WIA_IPS_XPOS, 0), (WIA_IPS_YPOS, 0), (WIA_IPS_XEXTENT, across), (WIA_IPS_YEXTENT, down)] {
             let _ = source.set(id, number);
         }
+        note(format!("WIA: got {} x {}", source.number(WIA_IPS_XEXTENT).unwrap_or(0), source.number(WIA_IPS_YEXTENT).unwrap_or(0)));
     }
     Ok(dpi)
 }

@@ -42,6 +42,7 @@ fn main() {
             commands::scan,
             commands::stop_scan,
             commands::end_page,
+            commands::show_scan_report,
             commands::clear_scans,
             commands::open_outside,
             commands::show_in_folder,

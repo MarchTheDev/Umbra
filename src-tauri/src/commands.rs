@@ -245,9 +245,23 @@ pub fn scan(current: State<Current>, stop: State<Stop>, settings: Settings, on_p
     let home = scans(&current)?;
     let folder = (1..).map(|count| home.join(count.to_string())).find(|folder| !folder.exists()).unwrap_or(home);
     fs::create_dir_all(&folder).map_err(files::message)?;
-    scan::scan(&settings, &folder, &stop, &mut |page| {
+    let done = scan::scan(&settings, &folder, &stop, &mut |page| {
         let _ = on_page.send(page);
-    })
+    });
+    let _ = fs::write(current.root()?.join(APP_FOLDER).join(SCAN_REPORT), scan::report());
+    done
+}
+
+const SCAN_REPORT: &str = "scan-report.txt";
+
+/// Shows what happened during the last scan as a file on the disk.
+#[tauri::command(async)]
+pub fn show_scan_report(current: State<Current>) -> Result<(), String> {
+    let path = current.root()?.join(APP_FOLDER).join(SCAN_REPORT);
+    if !path.exists() {
+        return Err("Nothing was scanned yet.".into());
+    }
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(files::message)
 }
 
 #[tauri::command]

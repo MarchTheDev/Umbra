@@ -110,6 +110,7 @@ export const api = {
   scan: (settings: ScanSettings, onPage: (page: ScannedPage) => void) => invoke<void>("scan", { settings, onPage: new Channel(onPage) }),
   stopScan: () => invoke<void>("stop_scan"),
   endPage: (page: string) => invoke<void>("end_page", { page }),
+  showScanReport: () => invoke<void>("show_scan_report"),
   clearScans: () => invoke<void>("clear_scans"),
   openOutside: (place: string) => invoke<void>("open_outside", { place }),
   showInFolder: (place: string) => invoke<void>("show_in_folder", { place }),

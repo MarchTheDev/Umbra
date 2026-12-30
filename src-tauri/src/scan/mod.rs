@@ -1,5 +1,9 @@
 //! Finds scanners and scans pages as pictures into a folder. Windows has its own scanner service; Linux has SANE.
 
+// SANE does this by itself on Linux.
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod escl;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -10,7 +14,7 @@ mod windows;
 use windows as system;
 
 use serde::{Deserialize, Serialize};
-use std::{fs, io::Write, path::{Path, PathBuf}, sync::{Mutex, PoisonError, atomic::{AtomicBool, Ordering}}, time::{Duration, SystemTime}};
+use std::{fs, io::Write, path::{Path, PathBuf}, sync::{Mutex, PoisonError, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant, SystemTime}};
 
 pub use system::find;
 
@@ -87,6 +91,21 @@ impl Stop {
     }
 }
 
+/// What happened during the last scan, to find out why one was slow or failed.
+static REPORT: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+
+/// Adds a line to the report, with the seconds since the scan began.
+fn note(text: impl std::fmt::Display) {
+    let mut report = REPORT.lock().unwrap_or_else(PoisonError::into_inner);
+    let (since, lines) = report.get_or_insert_with(|| (Instant::now(), String::new()));
+    lines.push_str(&format!("{:7.1}  {text}\n", since.elapsed().as_secs_f32()));
+}
+
+/// Takes the report, so the next scan begins a new one.
+pub fn report() -> String {
+    REPORT.lock().unwrap_or_else(PoisonError::into_inner).take().map(|(_, lines)| lines).unwrap_or_default()
+}
+
 /// The name a page has while it is coming: `page-0001.jpg.part`.
 const COMING: &str = "part";
 const JPEG_END: [u8; 2] = [0xff, 0xd9];
@@ -121,6 +140,7 @@ impl Pages<'_> {
                 bytes.extend(JPEG_END);
                 let _ = page.write_all(&bytes);
             }
+        note(if ended { "the window saw the end of the paper" } else { "stopped by the person" });
         true
     }
 
@@ -140,6 +160,7 @@ impl Pages<'_> {
             if finished || index < last || written.elapsed().is_ok_and(|age| age > Duration::from_secs(3)) {
                 self.seen.push(path.clone());
                 self.told = 0;
+                note(format!("page {} is whole", self.seen.len()));
                 (self.give)(Page { path, dpi: self.dpi, coming: None });
             }
         }
@@ -148,6 +169,7 @@ impl Pages<'_> {
             && let Ok(size) = fs::metadata(&path).map(|details| details.len())
             && size != self.told {
                 self.told = size;
+                note(format!("page {}: {} KB", self.seen.len() + 1, size / 1024));
                 (self.give)(Page { path, dpi: self.dpi, coming: Some(size) });
             }
     }
@@ -156,8 +178,13 @@ impl Pages<'_> {
 /// Scans until the feeder is empty, or one page from the glass. Pages already scanned are kept when a later one fails.
 pub fn scan(settings: &Settings, folder: &Path, stop: &Stop, give: &mut dyn FnMut(Page)) -> Result<(), String> {
     let mut pages = Pages { folder, dpi: settings.dpi, seen: Vec::new(), told: 0, give };
+    note(format!("feeder {}, {} dpi, size {:?} mm", settings.feeder, settings.dpi, settings.paper.size()));
     let done = system::scan(settings, stop, &mut pages);
     pages.look(true);
+    note(match &done {
+        Ok(()) => "done",
+        Err(problem) => problem,
+    });
     match done {
         Err(_) if stop.asked() || !pages.seen.is_empty() => Ok(()),
         Ok(()) if pages.seen.is_empty() && !stop.asked() => Err("The scanner sent no page. Is there paper in it?".into()),

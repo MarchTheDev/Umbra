@@ -1,10 +1,10 @@
-//! Scanning with the scanner service of Windows. Pages come through WIA, which hands them over while they are scanned;
-//! where that does not work, the newer service gives them whole.
+//! Scanning on Windows. A scanner on the network is asked directly, as that is fastest. Others go through WIA, and where
+//! that does not work, the newer scanner service of Windows gives the pages.
 
 #[path = "wia.rs"]
 mod wia;
 
-use super::{Mode, Pages, Paper, Scanner, Settings, Stop};
+use super::{Mode, Pages, Paper, Scanner, Settings, Stop, escl, note};
 use std::{thread::sleep, time::{Duration, Instant}};
 use windows::{
     Devices::{
@@ -37,7 +37,11 @@ pub fn find() -> std::result::Result<Vec<Scanner>, String> {
         let found = DeviceInformation::FindAllAsyncAqsFilter(&ImageScanner::GetDeviceSelector()?)?.join()?;
         Ok(found.into_iter().filter_map(|device| describe(&device).ok()).collect())
     };
-    list().map_err(|error| format!("Scanners could not be looked for: {error}"))
+    // Asking the network takes two seconds, about as long as Windows needs for its own list.
+    let network = std::thread::spawn(escl::discover);
+    let found = list();
+    let _ = network.join();
+    found.map_err(|error| format!("Scanners could not be looked for: {error}"))
 }
 
 /// Fails when the scanner is known to Windows but is off.
@@ -138,10 +142,29 @@ fn work(settings: &Settings, stop: &Stop, pages: &mut Pages) -> Result<()> {
 }
 
 pub fn scan(settings: &Settings, stop: &Stop, pages: &mut Pages) -> std::result::Result<(), String> {
+    let name = DeviceInformation::CreateFromIdAsync(&HSTRING::from(&settings.scanner)).and_then(|device| device.join()?.Name());
+    let name = name.map(|name| name.to_string_lossy()).unwrap_or_default();
+    note(format!("scanner: {name}"));
+    if let Some(device) = escl::known(&name) {
+        match escl::scan(&device, settings, stop, pages) {
+            Err(escl::Failure::Told(problem)) => return Err(problem),
+            Err(escl::Failure::Unusable(problem)) => {
+                note(format!("network: {problem}"));
+                if !pages.seen.is_empty() || stop.asked() {
+                    return Err(format!("The scan failed: {problem}"));
+                }
+            }
+            Ok(()) => return Ok(()),
+        }
+    }
+    note("asking Windows");
     match wia::scan(settings, stop, pages) {
         // The scanner itself says what is wrong, such as no paper. Asking in another way would not help.
         Err(error) if (error.code().0 as u32) >> 16 == 0x8021 => Err(explain(error)),
-        Err(_) if pages.seen.is_empty() && !stop.asked() => work(settings, stop, pages).map_err(explain),
+        Err(error) if pages.seen.is_empty() && !stop.asked() => {
+            note(format!("WIA failed: {error}. Asking the newer service"));
+            work(settings, stop, pages).map_err(explain)
+        }
         done => done.map_err(explain),
     }
 }

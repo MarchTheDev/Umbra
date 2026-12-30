@@ -508,7 +508,7 @@ export function App() {
               onChanged={(changed) => { unsaved.current = changed; }}
             />
           ) : view.kind === "settings" && !query ? (
-            <Settings root={library.root} onShowLibrary={showLibrary} onChangeLibrary={changeLibrary} />
+            <Settings root={library.root} onShowLibrary={showLibrary} onChangeLibrary={changeLibrary} onShowReport={() => outside(api.showScanReport())} />
           ) : (
             <Files
               key={JSON.stringify(view)}

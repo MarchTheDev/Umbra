@@ -163,6 +163,7 @@ src-tauri/                   the Rust side
   src/scan/mod.rs            scan settings and handing on pages
   src/scan/windows.rs        scanning through Windows
   src/scan/wia.rs            the same, page by page as it comes
+  src/scan/escl.rs           asking a scanner on the network directly
   src/scan/linux.rs          scanning through SANE
 packaging/
   version.mjs                copies VERSION to the files that repeat it
