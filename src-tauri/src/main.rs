@@ -8,6 +8,7 @@ mod library;
 mod marks;
 mod scan;
 mod trash;
+mod update;
 
 fn main() {
     tauri::Builder::default()
@@ -46,8 +47,12 @@ fn main() {
             commands::clear_scans,
             commands::open_outside,
             commands::show_in_folder,
+            update::find_update,
+            update::install_update,
+            update::show_release,
         ])
         .setup(|_app| {
+            update::clear_old();
             // The top bar carries the window buttons on Windows; Linux keeps the desktop's own frame.
             #[cfg(windows)]
             {

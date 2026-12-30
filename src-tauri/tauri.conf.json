@@ -48,10 +48,10 @@
     ],
     "linux": {
       "deb": {
-        "depends": ["sane-utils"]
+        "depends": ["libssl3 | libssl3t64", "sane-utils"]
       },
       "rpm": {
-        "depends": ["sane-backends"]
+        "depends": ["libssl.so.3()(64bit)", "sane-backends"]
       }
     },
     "windows": {
