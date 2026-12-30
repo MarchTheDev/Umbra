@@ -202,7 +202,7 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
           />
         ) : sheets.length ? (
           <>
-            <p className="sheets-hint">Click a page to change its borders or filter. Drag pages to put them in order.</p>
+            <p className="sheets-hint">Click a page to change its borders, angle or filter. Drag pages to put them in order.</p>
             <div className="sheets-scroll">
               <Sheets pages={sheets} show={(sheet) => <Small sheet={sheet} />} onChange={changeSheets} onTurn={(sheet) => change(sheet.id, turned(sheet.edit))} onOpen={(sheet) => setOpened(sheet.id)} canBeEmpty>
                 {coming && <li className="sheet"><div className="sheet-picture"><Coming {...coming} /></div></li>}

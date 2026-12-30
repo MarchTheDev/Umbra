@@ -2,8 +2,8 @@ import { Maximize, RotateCw, ScanSearch } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Cropper } from "./Cropper";
 import { NO_FILTERS, type Filter, type Filters } from "./filters";
-import { draw, paperIn, turned, UNCHANGED, type Drawable, type PictureEdit } from "./pictures";
-import { isWhole, WHOLE } from "./shape";
+import { draw, paperIn, tilted, turned, UNCHANGED, type Drawable, type PictureEdit } from "./pictures";
+import { isLevel, isWhole, LEVEL, tilting, WHOLE, type Corners, type Tilt } from "./shape";
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "none", label: "Original" },
@@ -27,10 +27,15 @@ interface Props {
 export function Adjust({ picture, edit, onChange, onFilterAll, children }: Props) {
   const [found, setFound] = useState(true);
   const filter = (change: Partial<Filters>, group?: string) => onChange({ ...edit, filters: { ...edit.filters, ...change } }, group);
+  const lay = (change: Partial<Tilt>, group: string) => onChange(tilted(edit, { ...edit.tilt, ...change }, picture), group);
   const findPaper = () => {
-    const corners = paperIn(draw(picture, { ...UNCHANGED, turn: edit.turn }, 1200), true);
-    setFound(!isWhole(corners));
-    if (!isWhole(corners)) onChange({ ...edit, corners });
+    const small = draw(picture, { ...UNCHANGED, turn: edit.turn }, 1200);
+    const paper = paperIn(small, true);
+    setFound(!isWhole(paper));
+    if (isWhole(paper)) return;
+    // Its corners make it straight by themselves, wherever they are after tilting.
+    const { to } = tilting(edit.tilt, small.width, small.height);
+    onChange({ ...edit, corners: isLevel(edit.tilt) ? paper : (paper.map(to) as Corners) });
   };
   return (
     <div className="adjust">
@@ -44,6 +49,13 @@ export function Adjust({ picture, edit, onChange, onFilterAll, children }: Props
             <button type="button" className="button" onClick={() => onChange(turned(edit))}><RotateCw size={15} aria-hidden="true" />Turn</button>
           </div>
           {!found && <p className="adjust-note" role="status">No edge of paper found. Drag the corners instead.</p>}
+        </section>
+        <section className="angles">
+          <h3>Angle</h3>
+          <Slider label="Rotate" value={edit.tilt.angle} most={45} step={0.1} unit="°" onChange={(angle) => lay({ angle }, "rotate")} />
+          <Slider label="Tilt left or right" value={edit.tilt.side} onChange={(side) => lay({ side }, "side")} />
+          <Slider label="Tilt back or front" value={edit.tilt.front} onChange={(front) => lay({ front }, "front")} />
+          {!isLevel(edit.tilt) && <button type="button" className="button" onClick={() => onChange(tilted(edit, LEVEL, picture))}>Reset the angle</button>}
         </section>
         <section>
           <h3>Filter</h3>
@@ -65,23 +77,23 @@ export function Adjust({ picture, edit, onChange, onFilterAll, children }: Props
   );
 }
 
-function Sample({ picture, edit: { turn, corners }, filter }: { picture: Drawable; edit: PictureEdit; filter: Filter }) {
+function Sample({ picture, edit: { turn, tilt, corners }, filter }: { picture: Drawable; edit: PictureEdit; filter: Filter }) {
   const place = useRef<HTMLDivElement>(null);
   const small = useMemo(() => draw(picture, UNCHANGED, 480), [picture]);
   // A moment later, so that it does not hold up what is happening in the large picture.
   useEffect(() => {
-    const timer = window.setTimeout(() => place.current!.replaceChildren(draw(small, { turn, corners, filters: { ...NO_FILTERS, filter } })), 80);
+    const timer = window.setTimeout(() => place.current!.replaceChildren(draw(small, { turn, tilt, corners, filters: { ...NO_FILTERS, filter } })), 80);
     return () => window.clearTimeout(timer);
-  }, [small, turn, corners, filter]);
+  }, [small, turn, tilt, corners, filter]);
   return <div ref={place} className="filter-sample" />;
 }
 
-function Slider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+function Slider({ label, value, most = 100, step = 1, unit = "", onChange }: { label: string; value: number; most?: number; step?: number; unit?: string; onChange: (value: number) => void }) {
   return (
     <label className="slider">
       <span>{label}</span>
-      <output>{value > 0 ? `+${value}` : value}</output>
-      <input type="range" min={-100} max={100} value={value} onChange={(event) => onChange(Number(event.target.value))} onDoubleClick={() => onChange(0)} />
+      <output>{value > 0 ? "+" : ""}{value}{unit}</output>
+      <input type="range" min={-most} max={most} step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} onDoubleClick={() => onChange(0)} />
     </label>
   );
 }

@@ -2,13 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { Adjust } from "./Adjust";
 import { fileUrl, type Entry } from "./api";
-import { isPlain } from "./filters";
 import { endingOf, kindOf, nameOf } from "./library";
 import { PageThumb } from "./PageThumb";
 import { drawPage, openPdf } from "./pdf";
-import { draw, encode, isUnchanged, loadPicture, UNCHANGED, type PictureEdit } from "./pictures";
+import { draw, encode, isOnlyCut, isUnchanged, loadPicture, UNCHANGED, type PictureEdit } from "./pictures";
 import type { PageEdit } from "./pdfPages";
-import { isUpright } from "./shape";
 import { Past, useUndoKey } from "./undo";
 import { LARGEST_TEXT, readText, writeText, type FileText } from "./text";
 /** Whether Umbra can change this file and save it as the same kind. */
@@ -195,7 +193,7 @@ function PdfPart({ url, onChange, onFail }: PartProps) {
       const pages: PageEdit[] = [];
       for (const [page, edit] of changed) {
         const index = Number(page);
-        if (isPlain(edit.filters) && isUpright(edit.corners)) pages.push({ index, turn: edit.turn, corners: edit.corners });
+        if (isOnlyCut(edit)) pages.push({ index, turn: edit.turn, corners: edit.corners });
         else {
           const { canvas, dpi } = await wholePage(pdf!, index + 1);
           // Black and white takes far less room as PNG.
@@ -217,7 +215,7 @@ function PdfPart({ url, onChange, onFail }: PartProps) {
     past.current.keep(edits);
     show(Object.fromEntries(pages.map((page) => [page, { ...(edits[page] ?? UNCHANGED), filters: edit.filters }])));
   };
-  const asPicture = pages.some((page) => edits[page] && !(isPlain(edits[page].filters) && isUpright(edits[page].corners)));
+  const asPicture = pages.some((page) => edits[page] && !isOnlyCut(edits[page]));
   return (
     <div className={`edit-pages${pages.length > 1 ? "" : " is-single"}`}>
       {pages.length > 1 && (
@@ -231,7 +229,7 @@ function PdfPart({ url, onChange, onFail }: PartProps) {
         </nav>
       )}
       {shown?.page !== at ? <div className="viewer-stage" /> : <Adjust key={at} picture={shown.picture} edit={edit} onChange={change} onFilterAll={pages.length > 1 ? toAll : undefined}>
-        {asPicture && <p className="adjust-note">Pages with a filter or leaning borders are saved as pictures. Text on them can no longer be selected.</p>}
+        {asPicture && <p className="adjust-note">Pages with a filter, an angle or leaning borders are saved as pictures. Text on them can no longer be selected.</p>}
       </Adjust>}
     </div>
   );

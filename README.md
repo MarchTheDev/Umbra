@@ -34,7 +34,8 @@ folders by the date they were last changed. Files added later follow.
 else opens in its own program.
 
 **Edit:** Change text. Pull the borders of a picture or a PDF page to the paper,
-also when it lies askew, and make the paper white, grey, lighter or darker.
+also when it lies askew, rotate and tilt it until it is level, and make it
+white, grey, lighter or darker.
 
 **Tools:** Merge, split, number, watermark and shrink PDFs, put their pages in
 order, turn them into pictures or text, and convert or shrink pictures.
