@@ -1,8 +1,62 @@
+<div align="center">
+
+<img src="assets/umbra.svg" alt="Umbra" width="128" height="128" />
+
 # Umbra
 
-A desktop app for Windows and Linux that keeps the files you need to hold on to, as ordinary files in a folder on your computer.
+**A quiet place for the files you need to keep.**
 
-Umbra is at the start: this version opens an empty window.
+Contracts, identity papers, warranties, invoices: Umbra keeps them in one
+ordinary folder on your computer. No account, no cloud, nothing to export.
+
+[Download the latest release](https://github.com/MarchTheDev/Umbra/releases/latest)
+
+<img src="assets/screenshot.png" alt="Umbra showing the files of a library" width="1000" />
+
+</div>
+
+## What it does
+
+**Keep:** Add files or whole folders by dropping them on the window. New things
+wait in the Inbox until you file them. Folders can hold folders, and everything
+can be moved by dragging, with the files around it making room.
+
+**Mark:** Star what is important and Umbra asks before deleting it. Give a file
+coloured tags, and an expiry date to be reminded 60 days ahead.
+
+**Find:** Search names, folders and tags across the whole library (`Ctrl + K`),
+or pick several tags to see the files that have them all.
+
+**View:** PDFs, pictures, Word documents and text open inside Umbra. Anything
+else opens in its own program.
+
+**Undo:** Deleted files wait in the trash for 30 days and can be put back with
+their tags.
+
+## Install
+
+| System | File |
+| --- | --- |
+| Windows 10/11 | `Umbra-<version>-setup.exe` |
+| Windows, nothing installed | `Umbra.exe`, or `Umbra-<version>-portable.zip` |
+| Linux (any distribution) | `Umbra-<version>.AppImage` |
+| Debian, Ubuntu, Mint | `Umbra-<version>.deb` |
+| Fedora, openSUSE | `Umbra-<version>.rpm` |
+| Arch | `Umbra-<version>.pkg.tar.zst`, with `pacman -U` |
+| Any Linux, nothing installed | `Umbra-<version>-portable.tar.gz` |
+
+Windows 10 and 11 already have the WebView2 runtime Umbra draws its interface
+with. On Linux, install WebKitGTK 4.1.
+
+## Where your files live
+
+Your files stay in the library folder you choose, under their own names. You can
+open, copy or back up that folder without Umbra.
+
+Tags, stars, expiry dates and the order you put files in are kept in one readable
+file inside it, `.umbra/library.json`, next to the trash in `.umbra/trash`. They
+travel with the folder. A marked file that was moved or renamed outside Umbra is
+recognised by its contents and keeps its marks.
 
 ## Run it
 
@@ -10,9 +64,10 @@ You need [Node.js](https://nodejs.org) 22, [Rust](https://rustup.rs) and [what T
 
 ```sh
 npm install
-npm run tauri dev      # run the app
-npm test               # run the tests
-npm run tauri build    # build the installers
+npm run tauri dev                              # run the app
+npm test                                       # test the interface
+cargo test --manifest-path src-tauri/Cargo.toml  # test the file handling
+npm run tauri build                            # build the installers
 ```
 
 To change the version, edit `VERSION` and run `node packaging/version.mjs`.
@@ -28,6 +83,7 @@ tsconfig.json                TypeScript settings
 vite.config.ts               front end build
 assets/
   umbra.svg                  the icon's source
+  screenshot.png             the picture above
 src/                         the interface
   main.tsx                   starts it
   App.tsx                    what is open and selected, and every action
