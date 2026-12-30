@@ -204,13 +204,45 @@ export function App() {
   const go = (view: View, open: string | null = null) => leave(() => {
     if (!open) setSelected([]);
     if (!open || view !== trail.places[trail.at].view) setQuery("");
-    setTrail(({ places, at }) => ({ places: [...places.slice(0, at + 1), { view, open }].slice(-50), at: Math.min(at + 1, 49) }));
+    setTrail((now) => {
+      const { places, at } = now;
+      if (JSON.stringify(places[at]) === JSON.stringify({ view, open })) return now;
+      return { places: [...places.slice(0, at + 1), { view, open }].slice(-50), at: Math.min(at + 1, 49) };
+    });
   });
   const step = (by: number) => leave(() => {
     setQuery("");
     setSelected([]);
     setTrail(({ places, at }) => ({ places, at: Math.max(0, Math.min(places.length - 1, at + by)) }));
   });
+  const canGoBack = !!task || trail.at > 0;
+  const canGoForward = trail.at < trail.places.length - 1;
+  /** From something being edited or scanned, back goes to where it was started. */
+  const back = () => (task ? leave(() => undefined) : step(-1));
+  const forward = () => step(1);
+  // The two buttons on the side of a mouse.
+  const sideButton = useRef((_button: number) => {});
+  sideButton.current = (button) => {
+    if (!library || dialog) return;
+    setMenu(null);
+    if (button === 3 && canGoBack) back();
+    if (button === 4 && canGoForward) forward();
+  };
+  useEffect(() => {
+    const press = (event: globalThis.MouseEvent) => {
+      if (event.button !== 3 && event.button !== 4) return;
+      // The web view would go back in its own history, which leaves the app.
+      event.preventDefault();
+      if (event.type === "mouseup") sideButton.current(event.button);
+    };
+    window.addEventListener("mousedown", press);
+    window.addEventListener("mouseup", press);
+    return () => {
+      window.removeEventListener("mousedown", press);
+      window.removeEventListener("mouseup", press);
+    };
+  }, []);
+
   const showEntry = (entry: Entry) => {
     if (entry.folder) return go({ kind: "folder", path: entry.path });
     setSelected([entry.path]);
@@ -446,10 +478,10 @@ export function App() {
           view={view}
           open={open}
           query={query}
-          canGoBack={trail.at > 0}
-          canGoForward={trail.at < trail.places.length - 1}
-          onBack={() => step(-1)}
-          onForward={() => step(1)}
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          onBack={back}
+          onForward={forward}
           onView={go}
           onQuery={(text) => {
             // Searching shows a list, so an open file is left first.
