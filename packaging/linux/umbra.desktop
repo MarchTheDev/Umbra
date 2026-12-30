@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Umbra
+Comment=A holder for the files you need to keep
+Exec=umbra
+Icon=umbra
+Terminal=false
+Categories=Office;
+StartupWMClass=umbra

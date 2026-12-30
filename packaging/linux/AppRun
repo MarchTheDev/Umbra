@@ -1,0 +1,5 @@
+#!/bin/sh
+# Some graphics drivers leave WebKitGTK's window blank with DMA-BUF on, so it is off unless the session sets it.
+: "${WEBKIT_DISABLE_DMABUF_RENDERER:=1}"
+export WEBKIT_DISABLE_DMABUF_RENDERER
+exec "$(dirname "$(readlink -f "$0")")/usr/bin/umbra" "$@"

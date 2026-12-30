@@ -44,9 +44,17 @@ src-tauri/                   the Rust side
   src/main.rs                opens the window
 packaging/
   version.mjs                copies VERSION to the files that repeat it
+  release-notes.md           the text on a new draft release
+  portable-readme-windows.txt  goes in the portable zip
+  arch/PKGBUILD              Arch package
+  linux/collect.sh           gathers the Linux release files
+  linux/AppRun               starts the AppImage
+  linux/umbra.desktop        menu entry
+  linux/portable-readme.txt  goes in the portable tar.gz
 tests/                       front end and version checks
 .github/workflows/
   tests.yml                  runs the tests on every push
+  release.yml                builds the app and updates the draft release
 ```
 
 ## License

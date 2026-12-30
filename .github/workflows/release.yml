@@ -1,0 +1,145 @@
+name: Release
+
+# Every push builds the app and puts the files on a draft release named after VERSION.
+# Publishing is done by hand. A published release is never touched again: change VERSION for the next one.
+
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx tauri build --bundles nsis -- --locked
+      - name: Collect the files
+        shell: bash
+        run: |
+          version=$(tr -d '\r\n' < VERSION)
+          mkdir -p artifacts portable
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "artifacts/Umbra-$version-setup.exe"
+          cp src-tauri/target/release/umbra.exe artifacts/Umbra.exe
+          cp src-tauri/target/release/umbra.exe portable/Umbra.exe
+          cp packaging/portable-readme-windows.txt "portable/Read me.txt"
+          cp LICENSE portable/LICENSE.txt
+          cd portable && 7z a "../artifacts/Umbra-$version-portable.zip" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: artifacts/*
+          if-no-files-found: error
+
+  linux:
+    # The oldest runner on purpose: what it builds also runs on newer systems, not the other way round.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev rpm
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx tauri build --bundles deb,rpm -- --locked
+      - run: packaging/linux/collect.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-linux
+          path: artifacts/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-binary
+          path: src-tauri/target/release/umbra
+          if-no-files-found: error
+
+  arch:
+    needs: linux
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-binary
+          path: binary
+      - name: Make the pacman package
+        run: |
+          version=$(cat VERSION)
+          mkdir -p artifacts work
+          cp packaging/arch/PKGBUILD packaging/linux/umbra.desktop LICENSE binary/umbra work/
+          cp src-tauri/icons/128x128.png work/umbra.png
+          sed -i "s/^pkgver=.*/pkgver=$version/" work/PKGBUILD
+          # makepkg refuses to run as root. The dependencies are for the computer that installs it, not this one.
+          useradd -m builder
+          chown -R builder work
+          (cd work && runuser -u builder -- makepkg --nodeps)
+          cp work/*.pkg.tar.zst "artifacts/Umbra-$version.pkg.tar.zst"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-arch
+          path: artifacts/*
+          if-no-files-found: error
+
+  draft:
+    needs: [windows, linux, arch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: files
+          merge-multiple: true
+      - name: Create or update the draft
+        run: |
+          version=$(cat VERSION)
+          tag="v$version"
+          for name in "Umbra-$version-setup.exe" Umbra.exe "Umbra-$version-portable.zip" \
+            "Umbra-$version.AppImage" "Umbra-$version.deb" "Umbra-$version.rpm" \
+            "Umbra-$version.pkg.tar.zst" "Umbra-$version-portable.tar.gz"; do
+            test -s "files/$name" || { echo "::error::$name was not built"; exit 1; }
+          done
+
+          state=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$tag\") | .draft][0]")
+          case "$state" in
+            false)
+              echo "::warning::$tag is already published, so nothing was changed. Put the next version in VERSION."
+              ;;
+            true)
+              gh release upload "$tag" files/* --clobber
+              gh release edit "$tag" --target "$GITHUB_SHA"
+              ;;
+            *)
+              gh release create "$tag" files/* --draft --target "$GITHUB_SHA" --title "Umbra $version" \
+                --notes-file packaging/release-notes.md
+              ;;
+          esac
