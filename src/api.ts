@@ -1,5 +1,11 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 
+/** A newer version of Umbra, and whether it can install that itself. */
+export interface Update {
+  version: string;
+  installs: boolean;
+}
+
 /** Places in the library are written with `/`; the library itself is the empty place. */
 export interface Entry {
   path: string;
@@ -111,6 +117,9 @@ export const api = {
   stopScan: () => invoke<void>("stop_scan"),
   endPage: (page: string) => invoke<void>("end_page", { page }),
   showScanReport: () => invoke<void>("show_scan_report"),
+  findUpdate: () => invoke<Update | null>("find_update"),
+  installUpdate: (onProgress: (share: number) => void) => invoke<void>("install_update", { onProgress: new Channel(onProgress) }),
+  showRelease: () => invoke<void>("show_release"),
   clearScans: () => invoke<void>("clear_scans"),
   openOutside: (place: string) => invoke<void>("open_outside", { place }),
   showInFolder: (place: string) => invoke<void>("show_in_folder", { place }),

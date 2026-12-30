@@ -20,6 +20,8 @@ import { canTake, TOOLS, type Made, type NewFile } from "./toolbox";
 import { Tools } from "./Tools";
 import { TopBar } from "./TopBar";
 import { Trash } from "./Trash";
+import { UpdateNotice } from "./UpdateNotice";
+import { useUpdates } from "./updates";
 import { useUndoKey } from "./undo";
 import { Viewer } from "./Viewer";
 import { Welcome } from "./Welcome";
@@ -58,6 +60,8 @@ export function App() {
   const [toast, setToast] = useState<Toast | null>(null);
   /** What was added last from the computer, for the tool that is open. */
   const [added, setAdded] = useState<string[]>([]);
+
+  const updates = useUpdates();
 
   const { view, open } = trail.places[trail.at];
   const entries = useMemo(() => (library ? shownIn(library, view, query, sort) : []), [library, view, query, sort]);
@@ -288,6 +292,9 @@ export function App() {
   const openEntry = open ? find(open) : undefined;
   const chosen = openEntry ? [openEntry] : selected.flatMap((place) => find(place) ?? []);
 
+  // Umbra closes for it, so what is not saved comes first.
+  const installUpdate = () => leave(() => void updates.install());
+  const showRelease = () => outside(api.showRelease());
   const showLibrary = () => outside(api.showInFolder(""));
   const changeLibrary = () => void act(api.chooseLibrary(), () => go({ kind: "folder", path: INBOX }));
   const add = () => void act(api.chooseFiles(folder), (after) => {
@@ -473,6 +480,7 @@ export function App() {
     <div className="app">
       <Sidebar
         library={library}
+        hasUpdate={!!updates.found}
         view={view}
         onView={go}
         onNewFolder={askNewFolder}
@@ -551,7 +559,7 @@ export function App() {
               onChanged={(changed) => { unsaved.current = changed; }}
             />
           ) : view.kind === "settings" && !query ? (
-            <Settings root={library.root} onShowLibrary={showLibrary} onChangeLibrary={changeLibrary} onShowReport={() => outside(api.showScanReport())} />
+            <Settings updates={updates} onInstallUpdate={installUpdate} onShowRelease={showRelease} root={library.root} onShowLibrary={showLibrary} onChangeLibrary={changeLibrary} onShowReport={() => outside(api.showScanReport())} />
           ) : (
             <Files
               key={JSON.stringify(view)}
@@ -594,6 +602,7 @@ export function App() {
       </div>
       {menu && <Menu menu={menu} onClose={() => setMenu(null)} />}
       {dialog && <Dialog key={dialog.kind + ("title" in dialog ? dialog.title : "")} dialog={dialog} onClose={() => setDialog((now) => (now === dialog ? null : now))} />}
+      {updates.found && updates.told && <UpdateNotice updates={updates} onInstall={installUpdate} onShowRelease={showRelease} />}
       <div className="toast-place" role={toast?.problem ? "alert" : "status"}>
         {toast && <Message key={toast.text} toast={toast} onClose={() => setToast(null)} />}
       </div>
