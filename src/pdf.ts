@@ -1,5 +1,8 @@
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
+import { getDocument, PDFWorker, type PDFDocumentProxy } from "pdfjs-dist";
 import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker&inline";
+
+/** One worker for all PDFs. Handed over by hand, so closing one PDF does not end it for the next. */
+let worker: PDFWorker | null = null;
 
 /** PDFs that are open, so a preview and the viewer read one only once. */
 const open = new Map<string, { document: Promise<PDFDocumentProxy>; uses: number; end: () => void }>();
@@ -8,7 +11,7 @@ const open = new Map<string, { document: Promise<PDFDocumentProxy>; uses: number
 export function openPdf(url: string): { document: Promise<PDFDocumentProxy>; close: () => void } {
   let pdf = open.get(url);
   if (!pdf) {
-    GlobalWorkerOptions.workerPort ??= new PdfWorker();
+    const shared = (worker ??= PDFWorker.create({ port: new PdfWorker() }));
     const stop = new AbortController();
     const resources = new URL("./pdfjs/", window.location.href).href;
     const document = fetch(url, { signal: stop.signal }).then(async (answer) => {
@@ -17,6 +20,7 @@ export function openPdf(url: string): { document: Promise<PDFDocumentProxy>; clo
       stop.signal.throwIfAborted();
       const task = getDocument({
         data,
+        worker: shared,
         cMapUrl: `${resources}cmaps/`,
         cMapPacked: true,
         standardFontDataUrl: `${resources}standard_fonts/`,
@@ -47,15 +51,15 @@ export function openPdf(url: string): { document: Promise<PDFDocumentProxy>; clo
 }
 
 /** Draws a page as wide as `width` on a canvas. Returns a way to stop. */
-export function drawPage(pdf: PDFDocumentProxy, number: number, canvas: HTMLCanvasElement, width: number): { done: Promise<void>; stop: () => void } {
+export function drawPage(pdf: PDFDocumentProxy, number: number, canvas: HTMLCanvasElement, width: number, turn = 0): { done: Promise<void>; stop: () => void } {
   let stopped = false;
   let stopDrawing = () => {};
   const done = (async () => {
     const page = await pdf.getPage(number);
     if (stopped) return;
-    const natural = page.getViewport({ scale: 1 });
+    const natural = page.getViewport({ scale: 1, rotation: page.rotate + turn });
     const pixels = Math.min(width * (window.devicePixelRatio || 1), 4096);
-    const viewport = page.getViewport({ scale: pixels / natural.width });
+    const viewport = page.getViewport({ scale: pixels / natural.width, rotation: page.rotate + turn });
     // Drawn aside and copied over when it is ready, so a page being drawn again does not flash white.
     const draft = document.createElement("canvas");
     draft.width = Math.ceil(viewport.width);
