@@ -2,6 +2,7 @@ import { CalendarDays, ExternalLink, Eye, FolderOpen, Plus, Star, X } from "luci
 import { useEffect, useId, useState, type FormEvent } from "react";
 import type { Change, Entry, Snapshot } from "./api";
 import { counted, dateText, daysUntil, endingOf, expiryText, INBOX, isInside, nameOf, parentOf, sizeText } from "./library";
+import { pop } from "./motion";
 import { Thumbnail } from "./Thumbnail";
 
 interface Props {
@@ -32,7 +33,7 @@ export function Details({ library, entries, viewing, onMark, onNewTag, onOpen, o
           <Thumbnail key={only.path} root={library.root} entry={only} iconSize={only.folder ? 88 : 52} />
         </button>
       )}
-      <h2>{only ? nameOf(only.path) : counted(entries.length, "item")}</h2>
+      <h2 key={places.join("|")}>{only ? nameOf(only.path) : counted(entries.length, "item")}</h2>
       {only?.folder && <p className="details-facts">{counted(library.entries.filter((entry) => !entry.folder && isInside(entry.path, only.path)).length, "file")}</p>}
       {only && !only.folder && (
         <dl className="details-facts">
@@ -43,7 +44,7 @@ export function Details({ library, entries, viewing, onMark, onNewTag, onOpen, o
       )}
       {files.length > 0 && (
         <>
-          <button type="button" className="important-button" aria-pressed={all} onClick={() => onMark(places, { important: !all })}>
+          <button type="button" className="important-button" aria-pressed={all} onClick={(event) => { if (!all) pop(event.currentTarget.firstElementChild); onMark(places, { important: !all }); }}>
             <Star size={17} aria-hidden="true" />
             {all ? "Important" : "Mark as Important"}
           </button>

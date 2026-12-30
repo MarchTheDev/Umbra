@@ -1,6 +1,7 @@
 import { FileText, FolderInput, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { saveLook, savedLook, SIZES, type Look } from "./look";
+import { morph } from "./motion";
 import { Select } from "./Select";
 
 const THEMES: { value: Look["theme"]; label: string }[] = [
@@ -21,8 +22,10 @@ export function Settings({ root, onShowLibrary, onChangeLibrary, onShowReport }:
   const [look, setLook] = useState(savedLook);
   const change = (part: Partial<Look>) => {
     const next = { ...look, ...part };
-    setLook(next);
-    saveLook(next);
+    morph("look", () => {
+      setLook(next);
+      saveLook(next);
+    });
   };
   return (
     <section className="files settings">

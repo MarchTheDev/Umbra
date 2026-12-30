@@ -1,8 +1,10 @@
 import { RotateCcw, Trash2 } from "lucide-react";
+import { useRef } from "react";
 import type { Trashed } from "./api";
 import { FileIcon } from "./FileIcon";
 import { Blank } from "./Files";
 import { counted, dateText, nameOf, parentOf } from "./library";
+import { useGlide } from "./motion";
 
 interface Props {
   items: Trashed[];
@@ -11,6 +13,8 @@ interface Props {
 }
 
 export function Trash({ items, onRestore, onDelete }: Props) {
+  const list = useRef<HTMLUListElement>(null);
+  useGlide(list, items);
   return (
     <section className="files">
       <div className="toolbar">
@@ -21,11 +25,11 @@ export function Trash({ items, onRestore, onDelete }: Props) {
         {items.length > 0 && <button type="button" className="button is-danger" onClick={() => onDelete(items)}>Empty trash</button>}
       </div>
       {items.length ? (
-        <ul className="files-scroll trash-list">
+        <ul ref={list} className="files-scroll trash-list">
           {items.map((item) => {
             const left = Math.max(0, 30 - Math.floor((Date.now() - item.deleted) / 86_400_000));
             return (
-              <li key={item.id}>
+              <li key={item.id} data-place={item.id}>
                 <FileIcon entry={{ path: item.place, folder: item.folder }} size={22} />
                 <div>
                   <span className="file-label">{nameOf(item.place)}</span>

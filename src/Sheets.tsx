@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight, RotateCw, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { beginDrag } from "./drag";
 import { rearranged } from "./library";
+import { useGlide } from "./motion";
 
 interface Props<T extends { id: string }> {
   pages: T[];
@@ -20,8 +21,10 @@ interface Props<T extends { id: string }> {
 export function Sheets<T extends { id: string }>({ pages, show, onChange, onTurn, onOpen, canBeEmpty, children }: Props<T>) {
   const arrange = (id: string, target: string, after: boolean) =>
     onChange(rearranged(pages.map((page) => page.id), [id], target, after).map((name) => pages.find((page) => page.id === name)!));
+  const list = useRef<HTMLOListElement>(null);
+  useGlide(list, pages);
   return (
-    <ol className="sheets">
+    <ol ref={list} className="sheets">
       {pages.map((page, index) => {
         const number = index + 1;
         const [before, next] = [pages[index - 1] as T | undefined, pages[index + 1] as T | undefined];

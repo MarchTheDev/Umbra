@@ -30,6 +30,9 @@
 
 /* Heading above the files */
 .files { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: 4px; }
+.toolbar-title { animation: fade 0.24s; }
+.file-list, .file-grid, .trash-list, .tools .files-scroll > *, .settings .files-scroll > *, .files .empty { animation: page 0.24s var(--ease); }
+@keyframes page { from { opacity: 0; transform: translateY(7px); } }
 .toolbar { display: flex; flex: none; align-items: center; gap: 10px; padding: 20px 24px 16px; }
 .toolbar-title { flex: 1; min-width: 0; }
 .toolbar .select { flex: none; }
@@ -42,7 +45,8 @@
 .segments { display: flex; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .segments button { display: grid; place-items: center; width: 32px; height: 30px; border-radius: 6px; color: var(--muted); transition: background-color 0.15s; }
 .segments button:hover { color: var(--text); }
-.segments [aria-pressed="true"] { color: var(--text); background: var(--chosen); }
+.segments [aria-pressed="true"] { color: var(--text); }
+.segments { --mark: var(--chosen); }
 
 /* List */
 .files-scroll { flex: 1; min-height: 0; padding: 0 24px 24px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -81,6 +85,11 @@
 .card-foot { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: 0 4px; overflow: hidden; }
 .card-foot .expiry { padding: 0 6px; }
 .thumbnail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 124px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.thumbnail img { animation: fade 0.2s; }
+.file-grid .thumbnail { transition: transform 0.2s var(--ease), box-shadow 0.2s; }
+.file-grid .file:hover .thumbnail:not(.kind-back-folder) { transform: translateY(-2px); box-shadow: 0 5px 14px #1c22331f; }
+.file-grid .folder-front { transform-box: fill-box; transform-origin: 50% 100%; transition: transform 0.2s var(--ease); }
+.file-grid .file:hover .folder-front { transform: scaleY(0.9); }
 .thumbnail.kind-back-folder { border-color: transparent; background: none; }
 .thumbnail.is-picture { background: color-mix(in srgb, var(--line) 45%, var(--panel)); }
 .thumbnail img { width: 100%; height: 100%; object-fit: cover; }
@@ -97,7 +106,7 @@
 .empty.is-dropzone:hover { border-color: var(--focus); background: var(--panel); }
 
 /* Trash */
-.trash-list { list-style: none; }
+.trash-list { position: relative; list-style: none; }
 .trash-list li { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .trash-list li > div { flex: 1; display: grid; min-width: 0; }
 .trash-list li > svg { flex: none; }

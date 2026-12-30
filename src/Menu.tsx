@@ -1,5 +1,6 @@
 import { Check, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLeaving } from "./motion";
 
 export interface MenuItem {
   label: string;
@@ -29,6 +30,7 @@ export interface OpenMenu {
 export function Menu({ menu, anchor, onClose }: { menu: OpenMenu; anchor?: RefObject<HTMLElement | null>; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: menu.x, top: menu.y });
+  useLeaving(box, { transform: "translateY(3px) scale(.98)" });
   const before = useRef(document.activeElement as HTMLElement | null);
 
   useLayoutEffect(() => {

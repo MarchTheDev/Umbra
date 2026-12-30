@@ -75,8 +75,9 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font:
 .content { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 288px; min-height: 0; }
 .content > :only-child { grid-column: 1 / -1; }
 
-.button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-weight: 650; white-space: nowrap; transition: background-color 0.15s, border-color 0.15s; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-weight: 650; white-space: nowrap; transition: background-color 0.15s, border-color 0.15s, transform 0.15s var(--ease); }
 .button:hover:enabled { background: var(--hover); }
+.button:active:enabled, .icon-button:active:enabled { transform: scale(0.96); }
 .button.is-main { border-color: transparent; color: var(--on-sun); background: var(--sun); }
 .button.is-main:hover:enabled { background: var(--sun-hover); }
 .button.is-danger { color: var(--danger); }
@@ -88,7 +89,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font:
 .select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select > svg { flex: none; color: var(--muted); transition: transform 0.18s var(--ease); }
 .select[aria-expanded="true"] > svg { transform: rotate(180deg); }
-.icon-button { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: var(--radius); color: var(--muted); transition: background-color 0.15s, color 0.15s; }
+.icon-button { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: var(--radius); color: var(--muted); transition: background-color 0.15s, color 0.15s, transform 0.15s var(--ease); }
 .icon-button:hover:enabled { color: var(--text); background: var(--hover); }
 .icon-button.has-edge { width: 36px; height: 36px; border: 1px solid var(--line); background: var(--panel); }
 .problem { color: var(--danger); }
@@ -104,7 +105,12 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font:
 .nav-item small { min-width: 20px; color: var(--shade-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .nav-item small.is-warning { padding: 0 6px; border-radius: 9px; color: var(--on-sun); background: var(--sun); font-weight: 700; text-align: center; }
 .nav-item:hover, .folder-row:hover, .library-button:hover, .sidebar-add:hover { background: #ffffff12; }
-.nav-item[aria-current], .nav-item[aria-pressed="true"], .folder-row[aria-current] { color: #fff; background: var(--shade-raised); }
+.nav-item[aria-current], .nav-item[aria-pressed="true"], .folder-row[aria-current] { color: #fff; }
+.nav-item[aria-pressed="true"] { background: var(--shade-raised); }
+.nav-item, .folder-row, .segments button, .choice button { position: relative; z-index: 1; }
+/* What is chosen has a mark behind it, which glides from one to the other. */
+.nav-item[aria-current], .folder-row[aria-current], .segments [aria-pressed="true"], .choice [aria-pressed="true"] { z-index: 0; }
+.nav-item[aria-current]::before, .folder-row[aria-current]::before, .segments [aria-pressed="true"]::before, .choice [aria-pressed="true"]::before { position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--mark, var(--shade-raised)); content: ""; }
 .nav-item[aria-current] > svg { color: var(--sun); }
 .sidebar-scroll { flex: 1; min-height: 0; margin: 10px -10px 0; padding: 0 10px 12px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #ffffff2e transparent; }
 .sidebar-heading { display: flex; align-items: center; height: 34px; margin-top: 10px; padding-left: 10px; border-radius: var(--radius); }
@@ -155,10 +161,24 @@ button.sidebar-heading-name:hover, .sidebar-heading-name[aria-current] { color: 
 .details-toggle { margin-left: -4px; }
 .details-toggle[aria-pressed="true"] { color: var(--text); }
 
+/* Changes the browser moves from before to after, see morph in motion.ts */
+::view-transition-group(*) { animation-duration: 0.24s; animation-timing-function: var(--ease); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.16s; }
+[data-morph="details"] .content > .details { view-transition-name: details; }
+[data-morph="details"] .topbar { view-transition-name: topbar; }
+::view-transition-old(details):only-child { animation: slide-out 0.2s var(--ease) both; }
+::view-transition-new(details):only-child { animation: slide-in 0.24s var(--ease) both; }
+@keyframes slide-out { to { opacity: 0; transform: translateX(40px); } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(40px); } }
+
 /* Welcome */
 .welcome { display: flex; flex-direction: column; height: 100%; }
 .welcome .topbar { border: 0; background: none; }
 .welcome main { display: grid; flex: 1; place-content: center; justify-items: center; padding: 0 32px 90px; text-align: center; }
+.welcome main > * { animation: page 0.4s var(--ease) backwards; }
+.welcome main > :nth-child(2) { animation-delay: 0.05s; }
+.welcome main > :nth-child(3) { animation-delay: 0.1s; }
+.welcome main > :nth-child(n + 4) { animation-delay: 0.15s; }
 .welcome h1 { margin-top: 26px; font-size: 26px; font-weight: 750; letter-spacing: -0.02em; }
 .welcome p { max-width: 430px; margin-top: 10px; color: var(--muted); font-size: 15px; }
 .welcome p.problem { color: var(--danger); }
@@ -179,5 +199,5 @@ button.sidebar-heading-name:hover, .sidebar-heading-name[aria-current] { color: 
   .crumb:last-child::before { content: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
 }

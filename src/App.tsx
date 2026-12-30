@@ -12,6 +12,7 @@ import { counted, INBOX, isInside, movedPlace, movesByDate, parentOf, nameOf, re
 import { pixelsPerUnit } from "./look";
 import { Menu, type MenuItem, type OpenMenu } from "./Menu";
 import { Scan } from "./Scan";
+import { morph, useLeaving } from "./motion";
 import { Neighbours } from "./Neighbours";
 import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
@@ -495,7 +496,7 @@ export function App() {
             });
           }}
           details={hasDetails ? details : undefined}
-          onDetails={() => setDetails(!details)}
+          onDetails={() => morph("details", () => setDetails(!details))}
         />
         <div className="content">
           {task === "scan" ? (
@@ -584,14 +585,20 @@ export function App() {
       {menu && <Menu menu={menu} onClose={() => setMenu(null)} />}
       {dialog && <Dialog key={dialog.kind + ("title" in dialog ? dialog.title : "")} dialog={dialog} onClose={() => setDialog((now) => (now === dialog ? null : now))} />}
       <div className="toast-place" role={toast?.problem ? "alert" : "status"}>
-        {toast && (
-          <div key={toast.text} className={`toast${toast.problem ? " is-problem" : ""}`}>
-            <span>{toast.text}</span>
-            {toast.button && <button type="button" onClick={() => { setToast(null); toast.button!.act(); }}>{toast.button.label}</button>}
-            <button type="button" aria-label="Close" onClick={() => setToast(null)}><X size={15} /></button>
-          </div>
-        )}
+        {toast && <Message key={toast.text} toast={toast} onClose={() => setToast(null)} />}
       </div>
+    </div>
+  );
+}
+
+function Message({ toast: { text, problem, button }, onClose }: { toast: Toast; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLeaving(box, { transform: "translateY(10px) scale(.98)" });
+  return (
+    <div ref={box} className={`toast${problem ? " is-problem" : ""}`}>
+      <span>{text}</span>
+      {button && <button type="button" onClick={() => { onClose(); button.act(); }}>{button.label}</button>}
+      <button type="button" aria-label="Close" onClick={onClose}><X size={15} /></button>
     </div>
   );
 }

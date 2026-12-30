@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fileUrl, type Entry } from "./api";
 import { FileIcon } from "./FileIcon";
 import { endingOf, kindOf } from "./library";
+import { motionAllowed } from "./motion";
 import { drawPage, openPdf } from "./pdf";
 
 /** Larger PDFs keep their icon in the grid: reading many of them at once would be slow. */
@@ -51,7 +52,7 @@ function FirstPage({ url, onFail }: { url: string; onFail: () => void }) {
         if (!active || !canvas.current) return;
         const drawing = drawPage(opened, 1, canvas.current, 320);
         stop = drawing.stop;
-        return drawing.done;
+        return drawing.done.then(() => { if (motionAllowed()) canvas.current?.animate([{ opacity: 0 }, {}], 180); });
       })
       // Only the picture is needed, so the document is let go at once.
       .then(close, () => active && fail.current());

@@ -1,5 +1,5 @@
 .menu { position: fixed; z-index: 50; min-width: 214px; max-width: 320px; max-height: calc(100vh - 16px); padding: 5px; overflow: hidden auto; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); box-shadow: var(--shadow); animation: rise 0.13s var(--ease); }
-@keyframes rise { from { opacity: 0; transform: translateY(5px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 .menu button { display: flex; align-items: center; gap: 11px; width: 100%; height: 34px; padding: 0 10px; border-radius: 7px; font-weight: 550; }
 .menu button > svg { flex: none; color: var(--muted); }
 .menu button > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -13,6 +13,8 @@
 
 dialog { width: min(420px, calc(100vw - 48px)); padding: 0; border: 1px solid var(--line); border-radius: 14px; color: var(--text); background: var(--panel); box-shadow: var(--shadow); }
 dialog[open] { animation: rise 0.18s var(--ease); }
+/* The copy that stays behind while a dialog fades brings the dark around it along. */
+dialog[inert] { box-shadow: 0 0 0 200vmax #0c101a80; }
 dialog::backdrop { background: #0c101a80; animation: fade 0.18s; }
 @keyframes fade { from { opacity: 0; } }
 .dialog-body { padding: 22px 24px 20px; }
@@ -43,7 +45,8 @@ dialog footer .is-first { margin-right: auto; }
 .folder-picker span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .toast-place { position: fixed; z-index: 40; bottom: 22px; left: 50%; max-width: min(560px, calc(100vw - 48px)); transform: translateX(-50%); }
-.toast { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 6px 7px 6px 16px; border-radius: 11px; color: #fff; background: #2b344b; box-shadow: var(--shadow); font-weight: 600; animation: rise 0.2s var(--ease); }
+.toast { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 6px 7px 6px 16px; border-radius: 11px; color: #fff; background: #2b344b; box-shadow: var(--shadow); font-weight: 600; animation: toast 0.26s var(--ease); }
+@keyframes toast { from { opacity: 0; transform: translateY(16px) scale(0.97); } }
 .toast.is-problem { background: #8f2630; }
 .toast > span { margin-right: 8px; overflow-wrap: anywhere; user-select: text; }
 .toast button { display: grid; flex: none; place-items: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 7px; color: #fff; font-weight: 700; }

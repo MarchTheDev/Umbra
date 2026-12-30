@@ -1,7 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { cancelLift, clearArrangement, dropZone, liftForDrag, nearestRestingRow, restingRow, restRect, settleArrangement, showArrangement, type DropZone } from "./arrange";
 import { canMoveTo, counted, nameOf } from "./library";
-import { motionAllowed } from "./motion";
+import { motionAllowed, settled } from "./motion";
 
 /** Rows and cards carry `data-place`, and everything that takes a drop `data-drop-folder`. */
 const ROW = "[data-place]";
@@ -134,6 +134,7 @@ export function beginDrag(event: ReactPointerEvent<HTMLElement>, drag: Drag) {
     swallowClick();
     if (beside) {
       settleArrangement();
+      settled();
       drag.onArrange(drag.places, beside.place, beside.after);
     } else if (folder !== null && drag.onMove) {
       // It sinks into the folder, and is gone from here once the library says so.

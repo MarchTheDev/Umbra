@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import type { Dated, Entry } from "./api";
 import { FolderShape } from "./FileIcon";
 import { canMoveTo, INBOX, nameOf } from "./library";
+import { useLeaving } from "./motion";
 
 export const COLOURS = ["blue", "green", "orange", "purple", "red", "teal", "yellow", "slate"];
 
@@ -101,6 +102,7 @@ export function Frame({ title, onClose, children }: { title: string; onClose: ()
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => box.current?.showModal(), []);
+  useLeaving(box);
   return (
     <dialog
       ref={box}

@@ -4,7 +4,7 @@ import { Adjust } from "./Adjust";
 import { api, diskUrl, type ScannedPage, type Scanner, type ScanSettings, type Snapshot } from "./api";
 import { NO_FILTERS } from "./filters";
 import { counted, INBOX, nameOf } from "./library";
-import { spin, turnBetween } from "./motion";
+import { spin, turnBetween, useMark } from "./motion";
 import { comingPage, draw, encode, isUnchanged, loadPicture, paperIn, turned, UNCHANGED, type PictureEdit } from "./pictures";
 import type { PagePicture } from "./pdfPages";
 import { Select } from "./Select";
@@ -47,6 +47,8 @@ function today(): string {
 }
 
 export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
+  const kinds = useRef<HTMLDivElement>(null);
+  useMark(kinds, '[aria-pressed="true"]');
   const [scanners, setScanners] = useState<Scanner[] | null>(null);
   const [settings, setSettings] = useState(rememberedSettings);
   const [sheets, setSheets] = useState<Sheet[]>([]);
@@ -219,7 +221,7 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
       </div>
 
       {!cutting && <form className="details scan-side" onSubmit={(event) => { event.preventDefault(); if (sheets.length && !saving && !scanning && name.trim()) void save(); }}>
-        <div className="choice" role="group" aria-label="What you scan">
+        <div ref={kinds} className="choice" role="group" aria-label="What you scan">
           <button type="button" aria-pressed={!settings.photo} onClick={() => set({ photo: false, dpi: 300 })}>Document</button>
           <button type="button" aria-pressed={settings.photo} onClick={() => set({ photo: true, colour: "colour", dpi: 600 })}>Photo</button>
         </div>

@@ -3,6 +3,7 @@ import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEve
 import type { Entry, Marks, Snapshot } from "./api";
 import { FileIcon } from "./FileIcon";
 import { counted, dateText, daysUntil, expiryText, isExpiring, nameOf, parentOf, sizeText, type Sort, type View } from "./library";
+import { pop, useGlide, useMark } from "./motion";
 import { Select } from "./Select";
 import { Thumbnail } from "./Thumbnail";
 import { TITLES } from "./TopBar";
@@ -40,6 +41,7 @@ export function Files(props: Props) {
   const list = useRef<HTMLDivElement>(null);
   const anchor = useRef<string | null>(null);
   const inFolder = view.kind === "folder" && !query;
+  useGlide(list, entries);
 
   useEffect(() => {
     if (fresh.length) list.current?.querySelector(`[data-place="${CSS.escape(fresh[0])}"]`)?.scrollIntoView({ block: "nearest" });
@@ -99,7 +101,7 @@ export function Files(props: Props) {
               <span>Size</span>
             </div>
           )}
-          <div ref={list} className={`file-${layout}${inFolder ? "" : " has-place"}`} role="listbox" aria-label="Files" aria-multiselectable="true" onKeyDown={onKeyDown}>
+          <div key={layout} ref={list} className={`file-${layout}${inFolder ? "" : " has-place"}`} role="listbox" aria-label="Files" aria-multiselectable="true" onKeyDown={onKeyDown}>
             {entries.map((entry, index) => (
               <div
                 key={entry.path}
@@ -133,6 +135,8 @@ export function titleOf(view: View, query: string): string {
 }
 
 function Toolbar({ library, view, query, entries, layout, sort, inFolder, onLayout, onSort, onAdd, onScan, onNewFolder }: Props & { inFolder: boolean }) {
+  const layouts = useRef<HTMLDivElement>(null);
+  useMark(layouts, '[aria-pressed="true"]');
   const folders = entries.filter((entry) => entry.folder).length;
   const counts = [folders && counted(folders, "folder"), counted(entries.length - folders, "file")].filter(Boolean).join(", ");
   const sorts = (Object.keys(SORTS) as Sort[]).filter((item) => inFolder || item !== "mine");
@@ -145,7 +149,7 @@ function Toolbar({ library, view, query, entries, layout, sort, inFolder, onLayo
       {view.kind !== "expiring" && (
         <Select label="Sort by" value={inFolder || sort !== "mine" ? sort : "name"} options={sorts.map((item) => ({ value: item, label: SORTS[item] }))} onChange={onSort} />
       )}
-      <div className="segments" role="group" aria-label="Layout">
+      <div ref={layouts} className="segments" role="group" aria-label="Layout">
         <button type="button" title="List" aria-label="List" aria-pressed={layout === "list"} onClick={() => onLayout("list")}><List size={17} /></button>
         <button type="button" title="Grid" aria-label="Grid" aria-pressed={layout === "grid"} onClick={() => onLayout("grid")}><LayoutGrid size={16} /></button>
       </div>
@@ -202,7 +206,11 @@ function StarButton({ entry, marks, onImportant }: { entry: Entry; marks?: Marks
       title={label}
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
-      onClick={(event) => { event.stopPropagation(); onImportant(entry); }}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (!marks?.important) pop(event.currentTarget.firstElementChild);
+        onImportant(entry);
+      }}
     >
       <Star size={15} />
     </button>

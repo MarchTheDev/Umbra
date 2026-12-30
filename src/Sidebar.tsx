@@ -1,10 +1,11 @@
 import { CalendarClock, ChevronRight, ChevronsUpDown, Files, Inbox, Plus, Settings, Star, Trash2, Wrench, type LucideIcon } from "lucide-react";
-import { useState, type MouseEvent, type PointerEvent } from "react";
+import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import type { Entry, Snapshot } from "./api";
 import icon from "../assets/umbra.svg";
 import { FolderShape } from "./FileIcon";
 import { Fold } from "./Fold";
 import { INBOX, isExpiring, isInside, nameOf, parentOf, sorted, type View } from "./library";
+import { useMark } from "./motion";
 
 interface Props {
   library: Snapshot;
@@ -20,6 +21,8 @@ interface Props {
 
 export function Sidebar(props: Props) {
   const { library, view, onView, onNewFolder, onNewTag, onTagMenu, onLibraryMenu } = props;
+  const bar = useRef<HTMLElement>(null);
+  useMark(bar, ":is(.nav-item, .folder-row)[aria-current]");
   const folders = library.entries.filter((entry) => entry.folder);
   const top = sorted(folders.filter((folder) => !parentOf(folder.path) && folder.path !== INBOX), "mine", library.order[""]);
   const marks = Object.values(library.files);
@@ -34,7 +37,7 @@ export function Sidebar(props: Props) {
   };
 
   return (
-    <aside className="sidebar">
+    <aside ref={bar} className="sidebar">
       <div className="brand" title={`Umbra ${__APP_VERSION__}`} data-tauri-drag-region>
         <img src={icon} alt="" width="28" height="28" data-tauri-drag-region />
         <span data-tauri-drag-region>Umbra</span>
