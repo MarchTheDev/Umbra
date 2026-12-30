@@ -1,42 +1,32 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { draw, WHOLE, type Cut, type Drawable, type PictureEdit } from "./pictures";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { draw, type Drawable, type PictureEdit } from "./pictures";
+import { pulled, WHOLE, type Corners, type Point } from "./shape";
 
-/** The smallest part that can be kept. */
-const LEAST = 0.03;
-const HANDLES: { name: string; x: "left" | "right" | null; y: "top" | "bottom" | null }[] = [
-  { name: "top left corner", x: "left", y: "top" },
-  { name: "top edge", x: null, y: "top" },
-  { name: "top right corner", x: "right", y: "top" },
-  { name: "right edge", x: "right", y: null },
-  { name: "bottom right corner", x: "right", y: "bottom" },
-  { name: "bottom edge", x: null, y: "bottom" },
-  { name: "bottom left corner", x: "left", y: "bottom" },
-  { name: "left edge", x: "left", y: null },
+/** Each handle moves one corner, or the two at the ends of a side. */
+const HANDLES: { name: string; moves: number[]; cursor: string }[] = [
+  { name: "top left corner", moves: [0], cursor: "move" },
+  { name: "top edge", moves: [0, 1], cursor: "ns-resize" },
+  { name: "top right corner", moves: [1], cursor: "move" },
+  { name: "right edge", moves: [1, 2], cursor: "ew-resize" },
+  { name: "bottom right corner", moves: [2], cursor: "move" },
+  { name: "bottom edge", moves: [2, 3], cursor: "ns-resize" },
+  { name: "bottom left corner", moves: [3], cursor: "move" },
+  { name: "left edge", moves: [3, 0], cursor: "ew-resize" },
 ];
+const ALL = [0, 1, 2, 3];
 
-type Handle = (typeof HANDLES)[number];
-const between = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+const centre = (corners: Corners, moves: number[]): Point => ({
+  x: moves.reduce((sum, at) => sum + corners[at].x, 0) / moves.length,
+  y: moves.reduce((sum, at) => sum + corners[at].y, 0) / moves.length,
+});
 
-/** Moves one handle, or the whole box when there is none. */
-function pulled(cut: Cut, handle: Handle | null, dx: number, dy: number): Cut {
-  if (!handle) {
-    const x = between(dx, -cut.left, 1 - cut.right);
-    const y = between(dy, -cut.top, 1 - cut.bottom);
-    return { left: cut.left + x, top: cut.top + y, right: cut.right + x, bottom: cut.bottom + y };
-  }
-  const next = { ...cut };
-  if (handle.x === "left") next.left = between(cut.left + dx, 0, cut.right - LEAST);
-  if (handle.x === "right") next.right = between(cut.right + dx, cut.left + LEAST, 1);
-  if (handle.y === "top") next.top = between(cut.top + dy, 0, cut.bottom - LEAST);
-  if (handle.y === "bottom") next.bottom = between(cut.bottom + dy, cut.top + LEAST, 1);
-  return next;
-}
-
-/** Shows a picture with a box around the part that is kept. */
-export function Cropper({ picture, edit, onChange }: { picture: Drawable; edit: PictureEdit; onChange: (cut: Cut) => void }) {
+/** Shows a picture with a frame around the part that is kept. Its corners move freely, so paper that lies askew fits too. */
+export function Cropper({ picture, edit, onChange }: { picture: Drawable; edit: PictureEdit; onChange: (corners: Corners) => void }) {
   const stage = useRef<HTMLDivElement>(null);
   const place = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
+  /** The handle being moved, shown larger in the lens. */
+  const [held, setHeld] = useState<number[] | null>(null);
   useEffect(() => {
     const watch = new ResizeObserver(([{ contentRect }]) => setRoom({ width: contentRect.width, height: contentRect.height }));
     watch.observe(stage.current!);
@@ -47,59 +37,104 @@ export function Cropper({ picture, edit, onChange }: { picture: Drawable; edit: 
   const [wide, tall] = lying ? [picture.height, picture.width] : [picture.width, picture.height];
   const scale = Math.min(room.width / wide, room.height / tall, 2);
   const [width, height] = [Math.floor(wide * scale), Math.floor(tall * scale)];
+  // A filter takes a moment, and must not hold up its slider.
+  const filters = useDeferredValue(edit.filters);
+  const canvas = useMemo(() => draw(picture, { turn: edit.turn, corners: WHOLE, filters }, 1600), [picture, edit.turn, filters]);
   useEffect(() => {
-    const canvas = draw(picture, { turn: edit.turn, cut: WHOLE }, 1600);
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", "The picture");
     place.current!.replaceChildren(canvas);
-  }, [picture, edit.turn]);
+  }, [canvas]);
 
-  const pull = (event: PointerEvent<HTMLElement>, handle: Handle | null) => {
+  const pull = (event: PointerEvent<Element>, moves: number[]) => {
     if (event.button !== 0) return;
     event.stopPropagation();
-    const target = event.currentTarget;
-    const from = { x: event.clientX, y: event.clientY, cut: edit.cut };
+    const target = event.currentTarget as HTMLElement;
+    const from = { x: event.clientX, y: event.clientY, corners: edit.corners };
+    let last = edit.corners;
     target.setPointerCapture(event.pointerId);
-    const move = (next: globalThis.PointerEvent) => onChange(pulled(from.cut, handle, (next.clientX - from.x) / width, (next.clientY - from.y) / height));
+    if (moves !== ALL) setHeld(moves);
+    const move = (next: globalThis.PointerEvent) => {
+      const corners = pulled(from.corners, moves, (next.clientX - from.x) / width, (next.clientY - from.y) / height);
+      // Past a limit the frame stays where it last was, rather than jumping back to where it began.
+      if (corners !== from.corners) last = corners;
+      onChange(last);
+    };
     const end = () => {
+      setHeld(null);
       target.removeEventListener("pointermove", move);
       target.removeEventListener("lostpointercapture", end);
     };
     target.addEventListener("pointermove", move);
     target.addEventListener("lostpointercapture", end);
   };
-  const onKey = (event: KeyboardEvent, handle: Handle) => {
-    const by = event.shiftKey ? 0.05 : 0.005;
+  const onKey = (event: KeyboardEvent, moves: number[]) => {
+    const by = event.shiftKey ? 0.05 : 0.002;
     const step = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] }[event.key];
     if (!step) return;
     event.preventDefault();
     event.stopPropagation();
-    onChange(pulled(edit.cut, handle, step[0], step[1]));
+    setHeld(moves);
+    onChange(pulled(edit.corners, moves, step[0], step[1]));
   };
 
-  const { left, top, right, bottom } = edit.cut;
-  const share = (value: number) => `${value * 100}%`;
-  const box = { left: share(left), top: share(top), width: share(right - left), height: share(bottom - top) };
+  const points = edit.corners.map(({ x, y }) => `${x * width},${y * height}`);
   return (
     <div className="crop-stage">
       <div ref={stage} className="crop-room">
         <div className="crop-picture" style={{ width, height }}>
           <div ref={place} />
-          <div className="crop-shade"><div style={box} /></div>
-          <div className="crop-box" style={box} onPointerDown={(event) => pull(event, null)}>
-            {HANDLES.map((handle) => (
+          <svg className="crop-frame" width={width} height={height}>
+            <path className="crop-shade" fillRule="evenodd" d={`M0 0H${width}V${height}H0ZM${points.join("L")}Z`} />
+            <polygon points={points.join(" ")} onPointerDown={(event) => pull(event, ALL)} />
+          </svg>
+          {HANDLES.map(({ name, moves, cursor }) => {
+            const { x, y } = centre(edit.corners, moves);
+            return (
               <button
-                key={handle.name}
+                key={name}
                 type="button"
-                className={`crop-handle is-x-${handle.x} is-y-${handle.y}`}
-                aria-label={`Move the ${handle.name}`}
-                onPointerDown={(event) => pull(event, handle)}
-                onKeyDown={(event) => onKey(event, handle)}
+                className={`crop-handle${moves.length > 1 ? " is-edge" : ""}`}
+                style={{ left: x * width, top: y * height, cursor }}
+                aria-label={`Move the ${name}`}
+                onPointerDown={(event) => pull(event, moves)}
+                onKeyDown={(event) => onKey(event, moves)}
+                onBlur={() => setHeld(null)}
               />
-            ))}
-          </div>
+            );
+          })}
         </div>
       </div>
+      {held && <Lens picture={canvas} corners={edit.corners} at={centre(edit.corners, held)} width={width} height={height} />}
+    </div>
+  );
+}
+
+const LENS = 176;
+const LARGER = 4;
+
+/** The place under a handle, larger, in a corner of the stage where the hand is not. */
+function Lens({ picture, corners, at, width, height }: { picture: HTMLCanvasElement; corners: Corners; at: Point; width: number; height: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const pen = canvas.current!.getContext("2d")!;
+    const sharp = canvas.current!.width / LENS;
+    const [wide, tall] = [width * LARGER, height * LARGER];
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.clearRect(0, 0, canvas.current!.width, canvas.current!.height);
+    pen.setTransform(sharp, 0, 0, sharp, sharp * (LENS / 2 - at.x * wide), sharp * (LENS / 2 - at.y * tall));
+    pen.drawImage(picture, 0, 0, wide, tall);
+    pen.beginPath();
+    corners.forEach(({ x, y }) => pen.lineTo(x * wide, y * tall));
+    pen.closePath();
+    pen.lineWidth = 2;
+    pen.strokeStyle = "#f3b04a";
+    pen.stroke();
+  }, [picture, corners, at.x, at.y, width, height]);
+  const sharp = Math.min(3, window.devicePixelRatio || 1);
+  return (
+    <div className={`crop-lens${at.x < 0.5 && at.y < 0.5 ? " is-right" : ""}`} aria-hidden="true">
+      <canvas ref={canvas} width={LENS * sharp} height={LENS * sharp} />
     </div>
   );
 }

@@ -1,15 +1,16 @@
-import { RotateCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Adjust } from "./Adjust";
 import { fileUrl, type Entry } from "./api";
-import { Cropper } from "./Cropper";
+import { isPlain } from "./filters";
 import { endingOf, kindOf, nameOf } from "./library";
+import { PageThumb } from "./PageThumb";
 import { drawPage, openPdf } from "./pdf";
-import { draw, encode, loadPicture, turned, UNCHANGED, type PictureEdit } from "./pictures";
-import { Sheets } from "./Sheets";
+import { draw, encode, isUnchanged, loadPicture, UNCHANGED, type PictureEdit } from "./pictures";
+import type { PageEdit } from "./pdfPages";
+import { isUpright } from "./shape";
 import { Past, useUndoKey } from "./undo";
 import { LARGEST_TEXT, readText, writeText, type FileText } from "./text";
-
 /** Whether Umbra can change this file and save it as the same kind. */
 export function canEdit(entry: Entry): boolean {
   const kind = kindOf(entry);
@@ -143,33 +144,24 @@ function PicturePart({ url, png, onChange, onFail }: PartProps & { png: boolean 
   }, []);
   const show = (next: PictureEdit) => {
     setEdit(next);
-    onChange(JSON.stringify(next) === JSON.stringify(UNCHANGED) ? null : () => encode(draw(picture!, next), png ? "image/png" : "image/jpeg"));
+    onChange(isUnchanged(next) ? null : () => encode(draw(picture!, next), png ? "image/png" : "image/jpeg"));
   };
   const change = (next: PictureEdit, group?: string) => {
     past.current.keep(edit, group);
     show(next);
   };
-  if (!picture) return <div className="viewer-stage" />;
-  return (
-    <>
-      <EditTools hint="Drag the edges to crop the picture.">
-        <button type="button" className="button" onClick={() => change(turned(edit))}><RotateCw size={16} aria-hidden="true" />Turn</button>
-      </EditTools>
-      <Cropper picture={picture} edit={edit} onChange={(cut) => change({ ...edit, cut }, "cut")} />
-    </>
-  );
+  return picture ? <Adjust picture={picture} edit={edit} onChange={change} /> : <div className="viewer-stage" />;
 }
 
-interface PdfSheet {
-  id: string;
-  from: number;
-  turn: number;
-}
+/** A changed page becomes a picture this sharp, which is what a good scan has. */
+const PAGE_DPI = 300;
 
 function PdfPart({ url, onChange, onFail }: PartProps) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
-  const [pages, setPages] = useState<PdfSheet[]>([]);
-  const past = useRef(new Past<PdfSheet[]>());
+  const [at, setAt] = useState(0);
+  const [shown, setShown] = useState<{ page: number; picture: HTMLCanvasElement } | null>(null);
+  const [edits, setEdits] = useState<Record<number, PictureEdit>>({});
+  const past = useRef(new Past<Record<number, PictureEdit>>());
   useUndoKey(() => {
     const before = past.current.back();
     if (before) show(before);
@@ -177,67 +169,76 @@ function PdfPart({ url, onChange, onFail }: PartProps) {
   useEffect(() => {
     let active = true;
     const { document: opening, close } = openPdf(url);
-    opening.then(
-      (opened) => {
-        if (!active) return;
-        setPages(Array.from({ length: opened.numPages }, (_, from) => ({ id: `page-${from}`, from, turn: 0 })));
-        setPdf(opened);
-      },
-      () => active && onFail("This PDF can't be opened, so its pages can't be changed"),
-    );
+    opening.then((opened) => active && setPdf(opened), () => active && onFail("This PDF can't be opened, so it can't be changed"));
     return () => {
       active = false;
       close();
     };
   }, []);
-  const change = (next: PdfSheet[]) => {
-    past.current.keep(pages);
-    show(next);
-  };
-  const show = (next: PdfSheet[]) => {
-    setPages(next);
-    const same = next.length === pdf!.numPages && next.every((page, index) => page.from === index && !page.turn);
-    onChange(same ? null : async () => {
-      const [{ withPages }, bytes] = await Promise.all([import("./pdfPages"), fetch(url).then((answer) => answer.arrayBuffer())]);
-      return withPages(new Uint8Array(bytes), next);
+  useEffect(() => {
+    if (!pdf) return;
+    const canvas = document.createElement("canvas");
+    const drawing = drawPage(pdf, at + 1, canvas, 1400 / (window.devicePixelRatio || 1));
+    let active = true;
+    drawing.done.then(() => active && setShown({ page: at, picture: canvas }), () => active && onFail("This page could not be shown"));
+    return () => {
+      active = false;
+      drawing.stop();
+    };
+  }, [pdf, at]);
+
+  const show = (next: Record<number, PictureEdit>) => {
+    setEdits(next);
+    const changed = Object.entries(next).filter(([, edit]) => !isUnchanged(edit));
+    onChange(!changed.length ? null : async () => {
+      const [{ withEdits }, bytes] = await Promise.all([import("./pdfPages"), fetch(url).then((answer) => answer.arrayBuffer())]);
+      const pages: PageEdit[] = [];
+      for (const [page, edit] of changed) {
+        const index = Number(page);
+        if (isPlain(edit.filters) && isUpright(edit.corners)) pages.push({ index, turn: edit.turn, corners: edit.corners });
+        else {
+          const { canvas, dpi } = await wholePage(pdf!, index + 1);
+          pages.push({ index, picture: { bytes: await encode(draw(canvas, edit), "image/jpeg"), type: "image/jpeg" as const, dpi } });
+        }
+      }
+      return withEdits(new Uint8Array(bytes), pages);
     });
   };
+  const change = (next: PictureEdit, group?: string) => {
+    past.current.keep(edits, group && `${group} ${at}`);
+    show({ ...edits, [at]: next });
+  };
+  if (!pdf) return <div className="viewer-stage" />;
+  const edit = edits[at] ?? UNCHANGED;
+  const pages = Array.from({ length: pdf.numPages }, (_, index) => index);
+  const toAll = () => {
+    past.current.keep(edits);
+    show(Object.fromEntries(pages.map((page) => [page, { ...(edits[page] ?? UNCHANGED), filters: edit.filters }])));
+  };
+  const asPicture = pages.some((page) => edits[page] && !(isPlain(edits[page].filters) && isUpright(edits[page].corners)));
   return (
-    <>
-      <EditTools hint="Drag pages to put them in another order." />
-      <div className="sheets-scroll">
-        {pdf && <Sheets pages={pages} show={(page) => <PdfPicture pdf={pdf} number={page.from + 1} turn={page.turn} />} onChange={change} onTurn={(page) => change(pages.map((other) => (other === page ? { ...page, turn: (page.turn + 90) % 360 } : other)))} />}
-      </div>
-    </>
-  );
-}
-
-/** A page drawn once it is near the screen. */
-function PdfPicture({ pdf, number, turn }: { pdf: PDFDocumentProxy; number: number; turn: number }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let stop = () => {};
-    const watch = new IntersectionObserver(([seen]) => {
-      if (!seen.isIntersecting) return;
-      watch.disconnect();
-      const drawing = drawPage(pdf, number, canvas.current!, 200, turn);
-      drawing.done.catch(() => undefined);
-      stop = drawing.stop;
-    }, { rootMargin: "400px" });
-    watch.observe(canvas.current!);
-    return () => {
-      watch.disconnect();
-      stop();
-    };
-  }, [pdf, number, turn]);
-  return <canvas ref={canvas} role="img" aria-label={`Page ${number}`} />;
-}
-
-export function EditTools({ hint, children }: { hint: string; children?: ReactNode }) {
-  return (
-    <div className="edit-tools">
-      <p>{hint}</p>
-      {children}
+    <div className={`edit-pages${pages.length > 1 ? "" : " is-single"}`}>
+      {pages.length > 1 && (
+        <nav className="page-strip" aria-label="Pages">
+          {pages.map((page) => (
+            <button key={page} type="button" aria-label={`Page ${page + 1}`} aria-current={page === at ? "page" : undefined} onClick={() => setAt(page)}>
+              <PageThumb pdf={pdf} number={page + 1} />
+              <span>{page + 1}{edits[page] && !isUnchanged(edits[page]) ? ", changed" : ""}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+      {shown?.page !== at ? <div className="viewer-stage" /> : <Adjust key={at} picture={shown.picture} edit={edit} onChange={change} onFilterAll={pages.length > 1 ? toAll : undefined}>
+        {asPicture && <p className="adjust-note">Pages with a filter or leaning borders are saved as pictures. Text on them can no longer be selected.</p>}
+      </Adjust>}
     </div>
   );
+}
+
+async function wholePage(pdf: PDFDocumentProxy, number: number) {
+  const inches = (await pdf.getPage(number)).getViewport({ scale: 1 }).width / 72;
+  const canvas = document.createElement("canvas");
+  await drawPage(pdf, number, canvas, (inches * PAGE_DPI) / (window.devicePixelRatio || 1)).done;
+  // A very large page comes out less sharp than asked for.
+  return { canvas, dpi: canvas.width / inches };
 }

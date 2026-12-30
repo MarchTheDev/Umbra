@@ -33,8 +33,8 @@ folders by the date they were last changed. Files added later follow.
 **View:** PDFs, pictures, Word documents and text open inside Umbra. Anything
 else opens in its own program.
 
-**Edit:** Change text, crop and turn pictures, and put the pages of a PDF in
-order, turn them or take them out. Several PDFs can be merged into one.
+**Edit:** Change text. Pull the borders of a picture or a PDF page to the paper,
+also when it lies askew, and make the paper white, grey, lighter or darker.
 
 **Scan:** Scan from the glass or the feeder. Pages show up while they are
 scanned, are cropped to the paper and saved as one PDF, or as pictures.
@@ -107,7 +107,9 @@ src/                         the interface
   Neighbours.tsx             the list beside an open file
   Viewer.tsx                 PDFs, pictures, Word documents and text
   Editor.tsx                 editing text, pictures and PDF pages
-  Cropper.tsx                the frame that crops a picture
+  Adjust.tsx                 borders and filters of a picture or page
+  Cropper.tsx                the frame around what is kept, and its lens
+  PageThumb.tsx              a small page of a PDF
   Sheets.tsx                 pages to turn, take out and put in order
   Scan.tsx                   scanning pages and saving them
   Trash.tsx                  what was deleted
@@ -127,7 +129,9 @@ src/                         the interface
   library.ts                 sorting, filtering, names and dates
   pdf.ts                     reading and drawing PDFs
   pdfPages.ts                writing PDFs
-  pictures.ts                cropping, turning and finding the paper
+  pictures.ts                drawing changed pictures and finding the paper
+  shape.ts                   four corners, and making them straight
+  filters.ts                 white paper, grey, brightness and contrast
   text.ts                    reading and writing text files
   undo.ts                    Ctrl+Z and what is not saved yet
   api.ts                     the commands of the Rust side

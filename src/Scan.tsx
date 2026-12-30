@@ -1,10 +1,9 @@
-import { Check, RefreshCw, RotateCw, ScanLine, Square, X } from "lucide-react";
+import { Check, RefreshCw, ScanLine, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Adjust } from "./Adjust";
 import { api, diskUrl, type ScannedPage, type Scanner, type ScanSettings, type Snapshot } from "./api";
-import { Cropper } from "./Cropper";
-import { EditTools } from "./Editor";
 import { counted, INBOX, nameOf } from "./library";
-import { comingPage, draw, encode, isWhole, loadPicture, paperIn, turned, UNCHANGED, WHOLE, type PictureEdit } from "./pictures";
+import { comingPage, draw, encode, isUnchanged, loadPicture, paperIn, turned, UNCHANGED, type PictureEdit } from "./pictures";
 import type { PagePicture } from "./pdfPages";
 import { Select } from "./Select";
 import { Sheets } from "./Sheets";
@@ -112,11 +111,11 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
   const add = async ({ path, dpi }: ScannedPage, fit: boolean) => {
     const url = diskUrl(path);
     const { picture } = await loadPicture(url);
-    const small = draw(picture, UNCHANGED, 1200);
+    const small = draw(picture, UNCHANGED, 1600);
     picture.close();
-    const cut = paperIn(small, fit);
+    const corners = paperIn(small, fit);
     count.current += 1;
-    const sheet = { id: `sheet-${count.current}`, url, dpi, small, edit: { turn: 0, cut } };
+    const sheet = { id: `sheet-${count.current}`, url, dpi, small, edit: { ...UNCHANGED, corners } };
     if (!here.current) return;
     setComing(null);
     setSheets((now) => [...now, sheet]);
@@ -156,7 +155,7 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
     const { picture, file } = await loadPicture(url);
     try {
       const type = file.type === "image/jpeg" ? "image/jpeg" : "image/png";
-      const same = !edit.turn && isWhole(edit.cut) && file.type === type;
+      const same = isUnchanged(edit) && file.type === type;
       return { type, dpi, bytes: same ? new Uint8Array(await file.arrayBuffer()) : await encode(draw(picture, edit), type) };
     } finally {
       picture.close();
@@ -185,25 +184,24 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
   const status = scanning ? "Scanning..." : sheets.length ? counted(sheets.length, "page") : scanners === null ? "Looking for scanners..." : "";
 
   return (
-    <section className="scan" aria-label="Scan">
+    <section className={`scan${cutting ? " is-changing" : ""}`} aria-label="Scan">
       <div className="scan-main">
         <div className="viewer-bar">
           <h1>{cutting ? `Page ${sheets.indexOf(cutting) + 1}` : "Scan"}</h1>
           {!cutting && <p className="scan-status" role="status">{status}</p>}
+          {cutting && <button type="button" className="button is-main" onClick={() => setOpened(null)}><Check size={16} aria-hidden="true" />Done</button>}
           {!cutting && <button type="button" className="icon-button" title="Close" aria-label="Close" onClick={onClose}><X size={19} /></button>}
         </div>
         {cutting ? (
-          <>
-            <EditTools hint="Drag the edges to the part you want to keep.">
-              <button type="button" className="button" onClick={() => change(cutting.id, turned(cutting.edit))}><RotateCw size={16} aria-hidden="true" />Turn</button>
-              <button type="button" className="button" disabled={isWhole(cutting.edit.cut)} onClick={() => change(cutting.id, { ...cutting.edit, cut: WHOLE })}>Whole page</button>
-              <button type="button" className="button is-main" onClick={() => setOpened(null)}><Check size={16} aria-hidden="true" />Done</button>
-            </EditTools>
-            <Cropper picture={cutting.small} edit={cutting.edit} onChange={(cut) => change(cutting.id, { ...cutting.edit, cut }, `cut ${cutting.id}`)} />
-          </>
+          <Adjust
+            picture={cutting.small}
+            edit={cutting.edit}
+            onChange={(edit, group) => change(cutting.id, edit, group && `${group} ${cutting.id}`)}
+            onFilterAll={sheets.length > 1 ? () => changeSheets(sheets.map((sheet) => ({ ...sheet, edit: { ...sheet.edit, filters: cutting.edit.filters } }))) : undefined}
+          />
         ) : sheets.length ? (
           <>
-            <EditTools hint="Click a page to crop it. Drag pages to put them in order." />
+            <p className="sheets-hint">Click a page to change its borders or filter. Drag pages to put them in order.</p>
             <div className="sheets-scroll">
               <Sheets pages={sheets} show={(sheet) => <Small sheet={sheet} />} onChange={changeSheets} onTurn={(sheet) => change(sheet.id, turned(sheet.edit))} onOpen={(sheet) => setOpened(sheet.id)} canBeEmpty>
                 {coming && <li className="sheet"><div className="sheet-picture"><Coming {...coming} /></div></li>}
@@ -221,7 +219,7 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
         )}
       </div>
 
-      <form className="details scan-side" onSubmit={(event) => { event.preventDefault(); if (sheets.length && !saving && !scanning && name.trim()) void save(); }}>
+      {!cutting && <form className="details scan-side" onSubmit={(event) => { event.preventDefault(); if (sheets.length && !saving && !scanning && name.trim()) void save(); }}>
         <div className="choice" role="group" aria-label="What you scan">
           <button type="button" aria-pressed={!settings.photo} onClick={() => set({ photo: false, dpi: 300 })}>Document</button>
           <button type="button" aria-pressed={settings.photo} onClick={() => set({ photo: true, colour: "colour", dpi: 600 })}>Photo</button>
@@ -276,7 +274,7 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
             <button type="submit" className="button is-main" disabled={saving || scanning || !name.trim()}>{saving ? "Saving..." : settings.photo ? (sheets.length > 1 ? "Save pictures" : "Save picture") : "Save as PDF"}</button>
           </div>
         )}
-      </form>
+      </form>}
     </section>
   );
 }

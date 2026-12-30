@@ -8,7 +8,7 @@ export function useUndoKey(act: () => void) {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "z") return;
       const target = event.target as HTMLElement;
-      if (target.closest("dialog, textarea, input:not([type=date]):not([type=checkbox]):not([type=radio])")) return;
+      if (target.closest("dialog, textarea, input:not([type=date]):not([type=checkbox]):not([type=radio]):not([type=range])")) return;
       event.preventDefault();
       latest.current();
     };

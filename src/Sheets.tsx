@@ -34,7 +34,7 @@ export function Sheets<T extends { id: string }>({ pages, show, onChange, onTurn
               if (!(event.target as HTMLElement).closest(".sheet-buttons")) beginDrag(event, { places: [page.id], arrangeable: true, onArrange: (_, target, after) => arrange(page.id, target, after) });
             }}
           >
-            {onOpen ? <button type="button" className="sheet-picture" aria-label={`Crop page ${number}`} title="Crop" onClick={() => onOpen(page)}>{show(page)}</button> : <div className="sheet-picture">{show(page)}</div>}
+            {onOpen ? <button type="button" className="sheet-picture" aria-label={`Change page ${number}`} title="Change" onClick={() => onOpen(page)}>{show(page)}</button> : <div className="sheet-picture">{show(page)}</div>}
             <div className="sheet-buttons">
               <button type="button" className="icon-button" title="Move back" aria-label={`Move page ${number} back`} disabled={!before} onClick={() => arrange(page.id, before!.id, false)}><ChevronLeft size={16} /></button>
               <span>{number}</span>
