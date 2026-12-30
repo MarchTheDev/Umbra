@@ -48,6 +48,7 @@ export function App() {
   const [fresh, setFresh] = useState<string[]>([]);
   const [layout, setLayout] = useState(() => remembered<Layout>("layout", "list"));
   const [sort, setSort] = useState(() => remembered<Sort>("sort", "mine"));
+  const [details, setDetails] = useState(() => remembered("details", "shown") === "shown");
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [task, setTask] = useState<"edit" | "scan" | null>(null);
@@ -61,6 +62,7 @@ export function App() {
 
   useEffect(() => localStorage.setItem("layout", layout), [layout]);
   useEffect(() => localStorage.setItem("sort", sort), [sort]);
+  useEffect(() => localStorage.setItem("details", details ? "shown" : "hidden"), [details]);
 
   /** Answers can come in another order than they were asked for. An old one must not hide what was done since. */
   const latest = useRef(0);
@@ -424,6 +426,8 @@ export function App() {
   const previous = files[at - 1] as Entry | undefined;
   const next = at >= 0 ? (files[at + 1] as Entry | undefined) : undefined;
 
+  const hasDetails = !task && (!["trash", "settings", "tools"].includes(view.kind) || !!query);
+
   return (
     <div className="app">
       <Sidebar
@@ -458,6 +462,8 @@ export function App() {
               search();
             });
           }}
+          details={hasDetails ? details : undefined}
+          onDetails={() => setDetails(!details)}
         />
         <div className="content">
           {task === "scan" ? (
@@ -528,7 +534,7 @@ export function App() {
               onDrag={(event, entry) => drag(event, entry, true)}
             />
           )}
-          {!task && (!["trash", "settings", "tools"].includes(view.kind) || !!query) && (
+          {hasDetails && details && (
             <Details
               library={library}
               entries={chosen}

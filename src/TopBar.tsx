@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, PanelRight, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { nameOf, type View } from "./library";
 import { TOOLS } from "./tools";
@@ -18,10 +18,13 @@ interface Props {
   onForward: () => void;
   onView: (view: View) => void;
   onQuery: (query: string) => void;
+  /** Whether the bar on the right is shown. Missing where there is none. */
+  details?: boolean;
+  onDetails: () => void;
 }
 
 /** The top of the window. On Windows it is the title bar too: it drags the window and holds its buttons. */
-export function TopBar({ view, open, query, canGoBack, canGoForward, onBack, onForward, onView, onQuery }: Props) {
+export function TopBar({ view, open, query, canGoBack, canGoForward, onBack, onForward, onView, onQuery, details, onDetails }: Props) {
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -62,6 +65,7 @@ export function TopBar({ view, open, query, canGoBack, canGoForward, onBack, onF
         />
         {query ? <button type="button" aria-label="Clear search" onClick={() => onQuery("")}><X size={15} /></button> : <kbd>Ctrl K</kbd>}
       </div>
+      {details !== undefined && <button type="button" className="icon-button details-toggle" title={details ? "Hide details" : "Show details"} aria-label="Details" aria-pressed={details} onClick={onDetails}><PanelRight size={18} /></button>}
       <WindowControls />
     </header>
   );

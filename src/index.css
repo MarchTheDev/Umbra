@@ -152,6 +152,9 @@ button.sidebar-heading-name:hover, .sidebar-heading-name[aria-current] { color: 
 .window-controls button:focus-visible { outline-offset: -2px; }
 .window-controls .window-close:hover { color: #fff; background: #c42b1c; }
 
+.details-toggle { margin-left: -4px; }
+.details-toggle[aria-pressed="true"] { color: var(--text); }
+
 /* Welcome */
 .welcome { display: flex; flex-direction: column; height: 100%; }
 .welcome .topbar { border: 0; background: none; }
@@ -172,7 +175,7 @@ button.sidebar-heading-name:hover, .sidebar-heading-name[aria-current] { color: 
 }
 @media (max-width: 860px) {
   .content { grid-template-columns: minmax(0, 1fr); }
-  .content > .details, .search > kbd, .crumb:not(:last-child) { display: none; }
+  .content > .details, .details-toggle, .search > kbd, .crumb:not(:last-child) { display: none; }
   .crumb:last-child::before { content: none; }
 }
 @media (prefers-reduced-motion: reduce) {
