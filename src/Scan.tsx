@@ -2,6 +2,7 @@ import { Check, RefreshCw, ScanLine, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Adjust } from "./Adjust";
 import { api, diskUrl, type ScannedPage, type Scanner, type ScanSettings, type Snapshot } from "./api";
+import { NO_FILTERS } from "./filters";
 import { counted, INBOX, nameOf } from "./library";
 import { comingPage, draw, encode, isUnchanged, loadPicture, paperIn, turned, UNCHANGED, type PictureEdit } from "./pictures";
 import type { PagePicture } from "./pdfPages";
@@ -111,7 +112,7 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
     picture.close();
     const corners = paperIn(small, fit);
     count.current += 1;
-    const sheet = { id: `sheet-${count.current}`, url, dpi, small, edit: { ...UNCHANGED, corners } };
+    const sheet = { id: `sheet-${count.current}`, url, dpi, small, edit: { ...UNCHANGED, corners, filters: settings.colour === "black" ? { ...NO_FILTERS, filter: "black" as const } : NO_FILTERS } };
     if (!here.current) return;
     setComing(null);
     setSheets((now) => [...now, sheet]);
@@ -150,7 +151,8 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
   const finished = async ({ url, dpi, edit }: Sheet): Promise<PagePicture> => {
     const { picture, file } = await loadPicture(url);
     try {
-      const type = file.type === "image/jpeg" ? "image/jpeg" : "image/png";
+      // Black and white takes far less room as PNG.
+      const type = file.type === "image/jpeg" && edit.filters.filter !== "black" ? "image/jpeg" : "image/png";
       const same = isUnchanged(edit) && file.type === type;
       return { type, dpi, bytes: same ? new Uint8Array(await file.arrayBuffer()) : await encode(draw(picture, edit), type) };
     } finally {
@@ -229,11 +231,14 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
         </div>
         {scanner?.glass && scanner.feeder && <Choice label="Pages from" value={feeder ? "feeder" : "glass"} options={{ glass: "Glass", feeder: "Feeder" }} onChange={(value) => set({ feeder: value === "feeder" })} />}
         {feeder && scanner?.bothSides && <label className="scan-check"><input type="checkbox" checked={settings.bothSides} onChange={(event) => set({ bothSides: event.target.checked })} />Scan both sides</label>}
+        <div>
+          <Choice label="Page size" value={settings.paper} options={{ fit: "Crop to the paper", a4: "A4", letter: "Letter", a5: "A5 (half of A4)", a6: "A6 (postcard)" }} onChange={(paper) => set({ paper })} />
+          {feeder && settings.paper === "fit" && <p className="adjust-note">Choose A5 or A6 for small paper when your scanner always scans a full page.</p>}
+        </div>
         <details className="scan-more">
           <summary>More options</summary>
           <Choice label="Colour" value={settings.colour} options={{ colour: "Colour", grey: "Grey", black: "Black and white" }} onChange={(colour) => set({ colour })} />
           <Choice label="Sharpness" value={String(settings.dpi)} options={{ 150: "Small file (150 dpi)", 200: "Fair (200 dpi)", 300: "Good (300 dpi)", 600: "Finest (600 dpi)" }} onChange={(dpi) => set({ dpi: Number(dpi) })} />
-          <Choice label="Page size" value={settings.paper} options={{ fit: "Crop to the paper", a4: "A4", a5: "A5", a6: "A6", letter: "Letter" }} onChange={(paper) => set({ paper })} />
         </details>
         {scanning ? (
           <button type="button" className="button" onClick={() => void api.stopScan()}><Square size={14} aria-hidden="true" />Stop</button>

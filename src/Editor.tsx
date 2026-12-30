@@ -198,7 +198,9 @@ function PdfPart({ url, onChange, onFail }: PartProps) {
         if (isPlain(edit.filters) && isUpright(edit.corners)) pages.push({ index, turn: edit.turn, corners: edit.corners });
         else {
           const { canvas, dpi } = await wholePage(pdf!, index + 1);
-          pages.push({ index, picture: { bytes: await encode(draw(canvas, edit), "image/jpeg"), type: "image/jpeg" as const, dpi } });
+          // Black and white takes far less room as PNG.
+          const type = edit.filters.filter === "black" ? "image/png" : "image/jpeg";
+          pages.push({ index, picture: { bytes: await encode(draw(canvas, edit), type), type, dpi } });
         }
       }
       return withEdits(new Uint8Array(bytes), pages);
