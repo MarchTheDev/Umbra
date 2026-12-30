@@ -33,7 +33,14 @@ pub struct Organization {
     pub files: BTreeMap<String, Marks>,
     /// Names in the order they were put in, for the folders that were arranged by hand.
     pub order: BTreeMap<String, Vec<String>>,
+    /// Folders whose files go into a folder for their year, or for their year and month.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub dated: BTreeMap<String, Dated>,
 }
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Dated { Year, Month }
 
 impl Organization {
     pub fn load(root: &Path) -> Result<Self, String> {
@@ -66,6 +73,10 @@ impl Organization {
             .into_iter()
             .map(|(folder, names)| (files::moved(&folder, from, to).unwrap_or(folder), names))
             .collect();
+        self.dated = std::mem::take(&mut self.dated)
+            .into_iter()
+            .map(|(folder, by)| (files::moved(&folder, from, to).unwrap_or(folder), by))
+            .collect();
         let stayed = files::parent(from) == files::parent(to);
         if let Some(names) = self.order.get_mut(files::parent(from)) {
             if stayed {
@@ -82,6 +93,7 @@ impl Organization {
             .into_iter()
             .partition(|(path, _)| files::moved(path, place, place).is_some());
         self.files = kept;
+        self.dated.retain(|folder, _| files::moved(folder, place, place).is_none());
         taken
     }
 

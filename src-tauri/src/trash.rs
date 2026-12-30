@@ -33,7 +33,8 @@ fn slot(root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(home(root).join(id))
 }
 
-pub fn put(root: &Path, known: &mut Organization, place: &str) -> Result<(), String> {
+/// Returns the id it has in the trash.
+pub fn put(root: &Path, known: &mut Organization, place: &str) -> Result<String, String> {
     let path = files::locate(root, place)?;
     let deleted = now();
     let id = (0..).map(|count| format!("{deleted}-{count}")).find(|id| !home(root).join(id).exists()).unwrap_or_default();
@@ -58,7 +59,7 @@ pub fn put(root: &Path, known: &mut Organization, place: &str) -> Result<(), Str
         return Err(format!("\"{}\" could not be deleted: {error}", files::name(place)));
     }
     known.take(place);
-    Ok(())
+    Ok(id)
 }
 
 pub fn list(root: &Path) -> Vec<Trashed> {

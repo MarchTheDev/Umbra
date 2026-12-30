@@ -1,8 +1,9 @@
 //! What the window can ask for. Every command answers with the library as it is afterwards.
 
-use crate::{files, library::{Change, Library, Snapshot}, trash};
+use crate::{files, library::{Change, Library, Snapshot}, marks::Dated, trash};
+use serde::{Deserialize, de::DeserializeOwned};
 use std::{fs, path::{Path, PathBuf}, sync::{Mutex, MutexGuard, PoisonError}};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, ipc::{InvokeBody, Request}};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -133,6 +134,52 @@ pub fn restore(current: State<Current>, ids: Vec<String>) -> Answer {
 #[tauri::command(async)]
 pub fn delete_forever(current: State<Current>, ids: Vec<String>) -> Answer {
     current.change(|library| library.delete_forever(&ids))
+}
+
+#[tauri::command(async)]
+pub fn file_away(current: State<Current>, moves: Vec<(String, String)>) -> Answer {
+    current.change(|library| library.file_away(&moves))
+}
+
+#[tauri::command(async)]
+pub fn set_dated(current: State<Current>, folder: String, by: Option<Dated>) -> Answer {
+    current.change(|library| library.set_dated(&folder, by))
+}
+
+/// The bytes of a file come as the body of the message, and where it goes in a header.
+fn unpack<T: DeserializeOwned>(request: &Request) -> Result<(T, Vec<u8>), String> {
+    let target = request.headers().get("target").ok_or("Nothing says where the file goes.")?;
+    let target = serde_json::from_slice(target.as_bytes()).map_err(files::message)?;
+    let bytes = match request.body() {
+        InvokeBody::Raw(bytes) => bytes.clone(),
+        // Older versions of WebKitGTK send a list of numbers.
+        InvokeBody::Json(list) => serde_json::from_value(list.clone()).map_err(files::message)?,
+    };
+    Ok((target, bytes))
+}
+
+#[derive(Deserialize)]
+struct NewFile {
+    folder: String,
+    name: String,
+}
+
+#[tauri::command(async)]
+pub fn create_file(current: State<Current>, request: Request) -> Answer {
+    let (NewFile { folder, name }, bytes) = unpack(&request)?;
+    current.change(|library| library.create(&folder, &name, &bytes))
+}
+
+#[derive(Deserialize)]
+struct OpenedFile {
+    place: String,
+    modified: u64,
+}
+
+#[tauri::command(async)]
+pub fn replace_file(current: State<Current>, request: Request) -> Answer {
+    let (OpenedFile { place, modified }, bytes) = unpack(&request)?;
+    current.change(|library| library.replace(&place, modified, &bytes))
 }
 
 /// Opens a file in the program the system uses for it.

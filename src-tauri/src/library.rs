@@ -2,7 +2,7 @@
 
 use crate::{
     files::{self, APP_FOLDER, Entry},
-    marks::{Marks, Organization},
+    marks::{Dated, Marks, Organization},
     trash::{self, Trashed},
 };
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,7 @@ pub struct Snapshot {
     tags: BTreeMap<String, String>,
     files: BTreeMap<String, Marks>,
     order: BTreeMap<String, Vec<String>>,
+    dated: BTreeMap<String, Dated>,
     trash: Vec<Trashed>,
     /// Where the things just added, moved, renamed or put back are now.
     places: Vec<String>,
@@ -69,6 +70,7 @@ impl Library {
             tags: self.known.tags,
             files: self.known.files,
             order: self.known.order,
+            dated: self.known.dated,
             places: self.places,
             problems: self.problems,
         })
@@ -118,20 +120,91 @@ impl Library {
 
     pub fn move_to(&mut self, places: &[String], folder: &str) -> Result<(), String> {
         let target = files::locate_folder(&self.root, folder)?;
-        self.each(places, |library, place| {
-            if files::parent(place) == folder {
-                return Ok(Some(place.clone()));
+        self.each(places, |library, place| library.carry(place, folder, &target).map(Some))
+    }
+
+    /// Moves one thing into a folder that is there. Returns its new place.
+    fn carry(&mut self, place: &str, folder: &str, target: &Path) -> Result<String, String> {
+        if files::parent(place) == folder {
+            return Ok(place.into());
+        }
+        let from = self.movable(place)?;
+        if files::moved(folder, place, place).is_some() {
+            return Err(format!("\"{}\" can't go inside itself.", files::name(place)));
+        }
+        let name = files::free_name(target, files::name(place), from.is_dir());
+        fs::rename(from, target.join(&name)).map_err(files::message)?;
+        let now = files::join(folder, &name);
+        self.known.follow(place, &now);
+        Ok(now)
+    }
+
+    /// Moves files into folders inside the one they are in, such as `2026/12 December`, making those first.
+    pub fn file_away(&mut self, moves: &[(String, String)]) -> Result<(), String> {
+        self.each(moves, |library, (place, inside)| {
+            let mut folder = files::parent(place).to_string();
+            for part in inside.split('/') {
+                folder = files::join(&folder, files::check_name(part)?);
+                let path = library.root.join(&folder);
+                if !path.is_dir() {
+                    fs::create_dir(&path).map_err(files::message)?;
+                }
             }
-            let from = library.movable(place)?;
-            if files::moved(folder, place, place).is_some() {
-                return Err(format!("\"{}\" can't go inside itself.", files::name(place)));
-            }
-            let name = files::free_name(&target, files::name(place), from.is_dir());
-            fs::rename(from, target.join(&name)).map_err(files::message)?;
-            let now = files::join(folder, &name);
-            library.known.follow(place, &now);
-            Ok(Some(now))
+            let target = files::locate_folder(&library.root, &folder)?;
+            library.carry(place, &folder, &target).map(Some)
         })
+    }
+
+    /// Whether the files of a folder go into folders for their dates. The files themselves are moved by `file_away`.
+    pub fn set_dated(&mut self, folder: &str, by: Option<Dated>) -> Result<(), String> {
+        files::locate_folder(&self.root, folder)?;
+        match by {
+            Some(by) => self.known.dated.insert(folder.into(), by),
+            None => self.known.dated.remove(folder),
+        };
+        self.known.save(&self.root)
+    }
+
+    /// Makes a new file. Another one with that name stays, and this one gets a number.
+    pub fn create(&mut self, folder: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let target = files::locate_folder(&self.root, folder)?;
+        let name = files::free_name(&target, files::check_name(name)?, false);
+        let draft = self.draft(bytes)?;
+        fs::rename(draft, target.join(&name)).map_err(files::message)?;
+        self.places.push(files::join(folder, &name));
+        Ok(())
+    }
+
+    /// Saves over a file, keeping the version before in the trash. `modified` is the date it had when it was opened.
+    pub fn replace(&mut self, place: &str, modified: u64, bytes: &[u8]) -> Result<(), String> {
+        let path = files::locate(&self.root, place)?;
+        let details = fs::metadata(&path).map_err(files::message)?;
+        if !details.is_file() {
+            return Err("That is not a file.".into());
+        }
+        if files::modified(&details) != modified {
+            return Err("Another program has changed this file since you opened it. Close it here and open it again.".into());
+        }
+        let draft = self.draft(bytes)?;
+        let marks = self.known.files.get(place).cloned();
+        let before = trash::put(&self.root, &mut self.known, place)?;
+        if let Err(error) = fs::rename(draft, &path) {
+            trash::take_back(&self.root, &mut self.known, &before)?;
+            return Err(format!("It could not be saved: {error}"));
+        }
+        if let Some(mut marks) = marks {
+            marks.fingerprint = files::fingerprint(&path).unwrap_or_default();
+            self.known.files.insert(place.into(), marks);
+        }
+        self.places.push(place.into());
+        self.known.save(&self.root)
+    }
+
+    /// Writes to Umbra's own folder first, so a full disk can't harm a file of the person.
+    fn draft(&self, bytes: &[u8]) -> Result<PathBuf, String> {
+        let draft = self.root.join(APP_FOLDER).join("draft");
+        files::write_safely(&draft, bytes).map_err(|error| format!("It could not be saved: {error}"))?;
+        Ok(draft)
     }
 
     /// Remembers the order of a folder. An empty one goes back to sorting by name.
@@ -216,7 +289,7 @@ impl Library {
     pub fn delete(&mut self, places: &[String]) -> Result<(), String> {
         self.each(places, |library, place| {
             library.movable(place)?;
-            trash::put(&library.root, &mut library.known, place).map(|()| None)
+            trash::put(&library.root, &mut library.known, place).map(|_| None)
         })
     }
 
@@ -378,6 +451,54 @@ mod tests {
         let mut library = space.open();
         library.restore(&[again.id]).unwrap();
         assert_eq!(library.places, ["House/a 2.txt"]);
+    }
+
+    #[test]
+    fn saving_keeps_the_version_before_and_the_marks() {
+        let space = Temporary::new();
+        space.write("House/a.txt", "before");
+        tagged(&space, "House/a.txt");
+        let modified = files::modified(&fs::metadata(space.root().join("House/a.txt")).unwrap());
+        assert!(space.open().replace("House/a.txt", modified + 1, b"lost").is_err());
+        space.open().replace("House/a.txt", modified, b"after").unwrap();
+        assert_eq!(fs::read_to_string(space.root().join("House/a.txt")).unwrap(), "after");
+        assert!(space.marks("House/a.txt").unwrap().important);
+        let trash = trash::list(&space.root());
+        assert_eq!(trash.len(), 1);
+        let mut library = space.open();
+        library.restore(&[trash[0].id.clone()]).unwrap();
+        assert_eq!(library.places, ["House/a 2.txt"]);
+        assert_eq!(fs::read_to_string(space.root().join("House/a 2.txt")).unwrap(), "before");
+    }
+
+    #[test]
+    fn a_new_file_never_replaces_another() {
+        let space = Temporary::new();
+        let mut library = space.open();
+        library.create("House", "Scan.pdf", b"one").unwrap();
+        library.create("House", "Scan.pdf", b"two").unwrap();
+        assert_eq!(library.places, ["House/Scan.pdf", "House/Scan 2.pdf"]);
+        assert!(library.create("House", "../Scan.pdf", b"three").is_err());
+        assert!(library.create("../", "Scan.pdf", b"three").is_err());
+    }
+
+    #[test]
+    fn files_go_into_folders_for_their_dates() {
+        let space = Temporary::new();
+        space.write("House/a.txt", "a");
+        space.write("House/b.txt", "b");
+        tagged(&space, "House/a.txt");
+        space.open().set_dated("House", Some(Dated::Month)).unwrap();
+        let moves = [("House/a.txt", "2026/12 December"), ("House/b.txt", "2026/12 December"), ("House/b.txt", "../out")];
+        let mut library = space.open();
+        library.file_away(&moves.map(|(place, inside)| (place.to_string(), inside.to_string()))).unwrap();
+        assert_eq!(library.places, ["House/2026/12 December/a.txt", "House/2026/12 December/b.txt"]);
+        assert_eq!(library.problems.len(), 1);
+        assert!(space.marks("House/2026/12 December/a.txt").unwrap().important);
+        space.open().rename("House", "Home").unwrap();
+        assert_eq!(space.open().known.dated.get("Home"), Some(&Dated::Month));
+        space.open().set_dated("Home", None).unwrap();
+        assert!(space.open().known.dated.is_empty());
     }
 
     #[test]

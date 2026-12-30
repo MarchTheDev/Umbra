@@ -60,12 +60,11 @@ pub fn list(root: &Path) -> io::Result<Vec<Entry>> {
             if details.is_dir() {
                 waiting.push(path.clone());
             }
-            let modified = details.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
             entries.push(Entry {
                 path,
                 folder: details.is_dir(),
                 size: if details.is_dir() { 0 } else { details.len() },
-                modified: modified.map_or(0, |time| time.as_millis() as u64),
+                modified: modified(&details),
             });
         }
     }
@@ -205,11 +204,20 @@ pub fn fingerprint(path: &Path) -> io::Result<String> {
 /// Replaces a file in one step, so a crash can't leave half of it.
 pub fn write_whole(path: &Path, text: &str) -> io::Result<()> {
     let draft = path.with_extension("new");
-    let mut file = fs::File::create(&draft)?;
-    io::Write::write_all(&mut file, text.as_bytes())?;
-    file.sync_all()?;
-    drop(file);
+    write_safely(&draft, text.as_bytes())?;
     fs::rename(draft, path)
+}
+
+/// Writes a file and waits until it is really on the disk.
+pub fn write_safely(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = fs::File::create(path)?;
+    io::Write::write_all(&mut file, bytes)?;
+    file.sync_all()
+}
+
+/// Milliseconds since 1970.
+pub fn modified(details: &fs::Metadata) -> u64 {
+    details.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0, |time| time.as_millis() as u64)
 }
 
 pub fn message(error: impl std::fmt::Display) -> String {

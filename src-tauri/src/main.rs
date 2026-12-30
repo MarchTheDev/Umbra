@@ -29,6 +29,10 @@ fn main() {
             commands::delete,
             commands::restore,
             commands::delete_forever,
+            commands::file_away,
+            commands::set_dated,
+            commands::create_file,
+            commands::replace_file,
             commands::open_outside,
             commands::show_in_folder,
         ])
