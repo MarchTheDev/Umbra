@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyFilters, NO_FILTERS } from "../src/filters.ts";
-import { findCorners, findPaper, paperEnded, rowsHere, turned, UNCHANGED } from "../src/pictures.ts";
-import { boxed, projection, pulled, straightened, WHOLE } from "../src/shape.ts";
+import { findCorners, findPaper, paperEnded, rowsHere, tilted, turned, UNCHANGED } from "../src/pictures.ts";
+import { boxed, isLevel, isUpright, LEVEL, projection, pulled, straightened, tilting, WHOLE } from "../src/shape.ts";
 
 /** A scan as it comes from a feeder: dark, with bright parts given as [left, top, right, bottom]. */
 function scan(width, height, bright, around = 34, paper = 245) {
@@ -123,4 +123,59 @@ test("the paper ends only after enough dark has come behind it", () => {
   assert.equal(ended([[110, 0, 200, 150], [40, 0, 41, 300]], 170), true, "a thin streak is not paper");
   assert.equal(ended([], 200), false, "the paper has not come yet");
   assert.equal(ended([[0, 0, 200, 300]], 300), false);
+});
+
+const near = (one, other) => assert.ok(Math.hypot(one.x - other.x, one.y - other.y) < 1e-9, `${one.x}, ${one.y} is not ${other.x}, ${other.y}`);
+
+test("a tilted picture stays in its frame, and every place leads back", () => {
+  for (const tilt of [LEVEL, { angle: 12, side: 0, front: 0 }, { angle: -45, side: 100, front: -100 }, { angle: 45, side: -100, front: -100 }]) {
+    const { to, from } = tilting(tilt, 1000, 1414);
+    for (const point of [...WHOLE, { x: 0.3, y: 0.8 }]) {
+      const there = to(point);
+      assert.ok([there.x, there.y].every((value) => value > -1e-9 && value < 1 + 1e-9));
+      near(from(there), point);
+    }
+    // The corners of the frame can lie beyond the picture, but never beyond where it vanishes.
+    WHOLE.forEach((corner) => near(to(from(corner)), corner));
+  }
+  WHOLE.forEach((corner) => near(tilting(LEVEL, 1000, 1414).to(corner), corner));
+});
+
+test("the side that is nearer is larger", () => {
+  const { to } = tilting({ angle: 0, side: 50, front: 0 }, 1000, 1000);
+  const [a, b, c, d] = WHOLE.map(to);
+  assert.ok(c.y - b.y > (d.y - a.y) * 1.25);
+});
+
+test("a tilted picture turns as one piece", () => {
+  const edit = { ...UNCHANGED, tilt: { angle: 7, side: 30, front: -60 } };
+  const next = turned(edit);
+  const [before, after] = [tilting(edit.tilt, 1000, 1414), tilting(next.tilt, 1414, 1000)];
+  for (const { x, y } of [...WHOLE, { x: 0.2, y: 0.7 }]) {
+    const there = before.to({ x, y });
+    near(after.to({ x: 1 - y, y: x }), { x: 1 - there.y, y: there.x });
+  }
+  assert.deepEqual(turned(turned(turned(turned(edit)))), edit);
+  assert.ok(isLevel(turned(UNCHANGED).tilt));
+});
+
+test("around a tilted picture it is white", () => {
+  const black = { data: new Uint8ClampedArray(20 * 20 * 4).fill(0), width: 20, height: 20 };
+  const into = { data: new Uint8ClampedArray(20 * 20 * 4), width: 20, height: 20 };
+  straightened(black, WHOLE.map(tilting({ angle: 45, side: 0, front: 0 }, 20, 20).from), into);
+  assert.equal(into.data[0], 255);
+  assert.equal(into.data[(10 * 20 + 10) * 4], 0);
+});
+
+test("the part that is kept follows the picture when it is tilted", () => {
+  const edit = { ...UNCHANGED, turn: 90, corners: boxed({ left: 0.58, top: 0.01, right: 0.98, bottom: 0.46 }) };
+  const size = { width: 1414, height: 1000 };
+  const tilt = { angle: 11, side: 37, front: -20 };
+  const next = tilted(edit, tilt, size);
+  const middle = (corners) => ({ x: (corners[0].x + corners[2].x) / 2, y: (corners[0].y + corners[2].y) / 2 });
+  near(middle(next.corners), tilting(tilt, 1000, 1414).to(middle(edit.corners)));
+  assert.ok(isUpright(next.corners));
+  const back = tilted(next, LEVEL, size);
+  back.corners.forEach((corner, at) => assert.ok(Math.hypot(corner.x - edit.corners[at].x, corner.y - edit.corners[at].y) < 1e-6));
+  assert.deepEqual(tilted(UNCHANGED, tilt, size).corners, WHOLE);
 });

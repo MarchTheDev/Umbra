@@ -1,22 +1,32 @@
 import { applyFilters, isPlain, NO_FILTERS, type Filters } from "./filters.ts";
-import { around, boxed, isSound, isUpright, isWhole, straightened, turnedCorners, WHOLE, type Box, type Corners } from "./shape.ts";
+import { around, boxed, followed, isLevel, isSound, isUpright, isWhole, LEVEL, straightened, tilting, turnedCorners, turnedTilt, WHOLE, type Box, type Corners, type Tilt } from "./shape.ts";
 
 export interface PictureEdit {
   /** Degrees clockwise: 0, 90, 180 or 270. */
   turn: number;
-  /** The part that is kept, as it lies after turning. */
+  /** How it is laid level after that. */
+  tilt: Tilt;
+  /** The part that is kept, as it lies after both. */
   corners: Corners;
   filters: Filters;
 }
 
 export type Drawable = ImageBitmap | HTMLCanvasElement;
 
-export const UNCHANGED: PictureEdit = { turn: 0, corners: WHOLE, filters: NO_FILTERS };
-export const isUnchanged = ({ turn, corners, filters }: PictureEdit) => !turn && isWhole(corners) && isPlain(filters);
+export const UNCHANGED: PictureEdit = { turn: 0, tilt: LEVEL, corners: WHOLE, filters: NO_FILTERS };
+export const isUnchanged = ({ turn, tilt, corners, filters }: PictureEdit) => !turn && isLevel(tilt) && isWhole(corners) && isPlain(filters);
+/** Whether it is only turned by quarters and cut, which leaves what is on a PDF page as it is. */
+export const isOnlyCut = ({ tilt, corners, filters }: PictureEdit) => isLevel(tilt) && isUpright(corners) && isPlain(filters);
 
 /** A quarter turn clockwise. The same part of the picture is kept. */
 export function turned(edit: PictureEdit): PictureEdit {
-  return { ...edit, turn: (edit.turn + 90) % 360, corners: turnedCorners(edit.corners) };
+  return { ...edit, turn: (edit.turn + 90) % 360, tilt: turnedTilt(edit.tilt), corners: turnedCorners(edit.corners) };
+}
+
+/** Lays it level another way. The same part of the picture is kept. */
+export function tilted(edit: PictureEdit, tilt: Tilt, { width, height }: { width: number; height: number }): PictureEdit {
+  const [wide, tall] = edit.turn % 180 ? [height, width] : [width, height];
+  return { ...edit, tilt, corners: followed(edit.corners, edit.tilt, tilt, wide, tall) };
 }
 
 /**
@@ -143,8 +153,19 @@ export function paperEnded(pixels: Uint8ClampedArray, width: number, rows: numbe
   return paper >= after / 2;
 }
 
-/** Draws a picture turned, cut, made straight and filtered, no larger than `largest` on its longer side. */
-export function draw(picture: Drawable, { turn, corners, filters }: PictureEdit, largest = Infinity): HTMLCanvasElement {
+/** Draws a picture turned, laid level, cut, made straight and filtered, no larger than `largest` on its longer side. */
+export function draw(picture: Drawable, edit: PictureEdit, largest = Infinity): HTMLCanvasElement {
+  const canvas = isLevel(edit.tilt) ? cut(picture, edit, largest) : levelled(picture, edit, largest);
+  if (!isPlain(edit.filters)) {
+    const pen = canvas.getContext("2d")!;
+    const pixels = pen.getImageData(0, 0, canvas.width, canvas.height);
+    applyFilters(pixels.data, canvas.width, canvas.height, edit.filters);
+    pen.putImageData(pixels, 0, 0);
+  }
+  return canvas;
+}
+
+function cut(picture: Drawable, { turn, corners }: PictureEdit, largest: number): HTMLCanvasElement {
   const lying = turn % 180 !== 0;
   const wide = lying ? picture.height : picture.width;
   const tall = lying ? picture.width : picture.height;
@@ -152,7 +173,7 @@ export function draw(picture: Drawable, { turn, corners, filters }: PictureEdit,
   const width = Math.max(1, Math.round(wide * (box.right - box.left)));
   const height = Math.max(1, Math.round(tall * (box.bottom - box.top)));
   const scale = Math.min(1, largest / Math.max(width, height));
-  let canvas = document.createElement("canvas");
+  const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const pen = canvas.getContext("2d")!;
@@ -161,26 +182,35 @@ export function draw(picture: Drawable, { turn, corners, filters }: PictureEdit,
   pen.translate(wide / 2 - Math.round(wide * box.left), tall / 2 - Math.round(tall * box.top));
   pen.rotate((turn * Math.PI) / 180);
   pen.drawImage(picture, -picture.width / 2, -picture.height / 2);
-  if (!isUpright(corners)) canvas = straight(canvas, corners, box);
-  if (!isPlain(filters)) {
-    const pen = canvas.getContext("2d")!;
-    const pixels = pen.getImageData(0, 0, canvas.width, canvas.height);
-    applyFilters(pixels.data, canvas.width, canvas.height, filters);
-    pen.putImageData(pixels, 0, 0);
-  }
-  return canvas;
+  if (isUpright(corners)) return canvas;
+  const inside = corners.map(({ x, y }) => ({ x: (x - box.left) / (box.right - box.left), y: (y - box.top) / (box.bottom - box.top) })) as Corners;
+  return straight(canvas, inside, sizeOf(inside, canvas.width, canvas.height));
 }
 
-/** Makes the part between leaning corners a rectangle. The canvas holds the box around them. */
-function straight(canvas: HTMLCanvasElement, corners: Corners, box: Box): HTMLCanvasElement {
-  const inside = corners.map(({ x, y }) => ({ x: (x - box.left) / (box.right - box.left), y: (y - box.top) / (box.bottom - box.top) })) as Corners;
-  const length = (from: number, to: number) => Math.hypot((inside[from].x - inside[to].x) * canvas.width, (inside[from].y - inside[to].y) * canvas.height);
+/** The same for a picture that lies askew. The corners lead back to places of the picture itself, so it is drawn anew only once. */
+function levelled(picture: Drawable, edit: PictureEdit, largest: number): HTMLCanvasElement {
+  const [wide, tall] = edit.turn % 180 ? [picture.height, picture.width] : [picture.width, picture.height];
+  const { from, scale } = tilting(edit.tilt, wide, tall);
+  const [width, height] = sizeOf(edit.corners, wide / scale, tall / scale);
+  const smaller = Math.min(1, largest / Math.max(width, height));
+  const whole = cut(picture, { ...edit, corners: WHOLE }, Math.max(wide, tall) * smaller);
+  return straight(whole, edit.corners.map(from) as Corners, [width * smaller, height * smaller]);
+}
+
+/** How large the part between the corners is once it is straight. */
+function sizeOf(corners: Corners, width: number, height: number): [width: number, height: number] {
+  const length = (from: number, to: number) => Math.hypot((corners[from].x - corners[to].x) * width, (corners[from].y - corners[to].y) * height);
+  return [Math.max(length(0, 1), length(3, 2)), Math.max(length(0, 3), length(1, 2))];
+}
+
+/** Makes the part between leaning corners a rectangle. */
+function straight(canvas: HTMLCanvasElement, corners: Corners, [width, height]: [number, number]): HTMLCanvasElement {
   const made = document.createElement("canvas");
-  made.width = Math.max(1, Math.round(Math.max(length(0, 1), length(3, 2))));
-  made.height = Math.max(1, Math.round(Math.max(length(0, 3), length(1, 2))));
+  made.width = Math.max(1, Math.round(width));
+  made.height = Math.max(1, Math.round(height));
   const pen = made.getContext("2d")!;
   const pixels = pen.createImageData(made.width, made.height);
-  straightened(canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height), inside, pixels);
+  straightened(canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height), corners, pixels);
   pen.putImageData(pixels, 0, 0);
   return made;
 }
