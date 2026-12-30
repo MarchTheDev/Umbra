@@ -1,4 +1,4 @@
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 /** Places in the library are written with `/`; the library itself is the empty place. */
 export interface Entry {
@@ -44,6 +44,28 @@ export interface Change {
   removeTag?: string;
 }
 
+export interface Scanner {
+  id: string;
+  name: string;
+  glass: boolean;
+  feeder: boolean;
+  bothSides: boolean;
+}
+
+export interface ScanSettings {
+  scanner: string;
+  feeder: boolean;
+  bothSides: boolean;
+  colour: "colour" | "grey" | "black";
+  dpi: number;
+  paper: "fit" | "a4" | "a5" | "letter";
+}
+
+export interface ScannedPage {
+  path: string;
+  dpi: number;
+}
+
 /** Sends the bytes of a file as they are, and where it goes in a header, which only takes plain letters. */
 function send(command: string, target: object, bytes: Uint8Array): Promise<Snapshot> {
   const plain = JSON.stringify(target).replace(/[^ -~]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`);
@@ -72,9 +94,16 @@ export const api = {
   setDated: (folder: string, by: Dated | null) => invoke<Snapshot>("set_dated", { folder, by }),
   createFile: (folder: string, name: string, bytes: Uint8Array) => send("create_file", { folder, name }, bytes),
   replaceFile: ({ path, modified }: Entry, bytes: Uint8Array) => send("replace_file", { place: path, modified }, bytes),
+  findScanners: () => invoke<Scanner[]>("find_scanners"),
+  scan: (settings: ScanSettings, onPage: (page: ScannedPage) => void) => invoke<void>("scan", { settings, onPage: new Channel(onPage) }),
+  stopScan: () => invoke<void>("stop_scan"),
+  clearScans: () => invoke<void>("clear_scans"),
   openOutside: (place: string) => invoke<void>("open_outside", { place }),
   showInFolder: (place: string) => invoke<void>("show_in_folder", { place }),
 };
+
+/** The address of a scanned page. */
+export const diskUrl = (path: string) => convertFileSrc(path);
 
 /** The address a file is read from. The date makes a changed file load again. */
 export function fileUrl(root: string, entry: Entry): string {

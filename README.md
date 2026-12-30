@@ -36,6 +36,9 @@ else opens in its own program.
 **Edit:** Change text, crop and turn pictures, and put the pages of a PDF in
 order, turn them or take them out. Several PDFs can be merged into one.
 
+**Scan:** Scan from the glass or the feeder. Pages are cropped to the paper and
+saved as one PDF, or as pictures.
+
 **Undo:** Deleted files, and the version before an edit, wait in the trash for 30
 days and can be put back.
 
@@ -52,7 +55,8 @@ days and can be put back.
 | Any Linux, nothing installed | `Umbra-<version>-portable.tar.gz` |
 
 Windows 10 and 11 already have the WebView2 runtime Umbra draws its interface
-with. On Linux, install WebKitGTK 4.1.
+with. On Linux, install WebKitGTK 4.1, and SANE's `scanimage` if you want to scan
+(`sane-utils`, `sane-backends` or `sane`). The packages bring both.
 
 ## Where your files live
 
@@ -102,6 +106,7 @@ src/                         the interface
   Editor.tsx                 editing text, pictures and PDF pages
   Cropper.tsx                the frame that crops a picture
   Sheets.tsx                 pages to turn, take out and put in order
+  Scan.tsx                   scanning pages and saving them
   Trash.tsx                  what was deleted
   Dialogs.tsx                names, tags, moving and confirming
   Menu.tsx                   right-click menus

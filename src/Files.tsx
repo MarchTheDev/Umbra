@@ -1,4 +1,4 @@
-import { FolderPlus, LayoutGrid, List, Plus, Star, Upload } from "lucide-react";
+import { FolderPlus, LayoutGrid, List, Plus, ScanLine, Star, Upload } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { Entry, Marks, Snapshot } from "./api";
 import { FileIcon } from "./FileIcon";
@@ -21,6 +21,7 @@ interface Props {
   onLayout: (layout: Layout) => void;
   onSort: (sort: Sort) => void;
   onAdd: () => void;
+  onScan: () => void;
   onNewFolder: () => void;
   onSelect: (places: string[]) => void;
   onOpen: (entry: Entry) => void;
@@ -124,7 +125,7 @@ export function Files(props: Props) {
   );
 }
 
-function Toolbar({ library, view, query, entries, layout, sort, inFolder, onLayout, onSort, onAdd, onNewFolder }: Props & { inFolder: boolean }) {
+function Toolbar({ library, view, query, entries, layout, sort, inFolder, onLayout, onSort, onAdd, onScan, onNewFolder }: Props & { inFolder: boolean }) {
   const title = query ? "Search results" : view.kind === "folder" ? (view.path ? nameOf(view.path) : "Folders") : view.kind === "tags" ? view.tags.join(" + ") : TITLES[view.kind];
   const folders = entries.filter((entry) => entry.folder).length;
   const counts = [folders && counted(folders, "folder"), counted(entries.length - folders, "file")].filter(Boolean).join(", ");
@@ -148,6 +149,7 @@ function Toolbar({ library, view, query, entries, layout, sort, inFolder, onLayo
         <button type="button" title="Grid" aria-label="Grid" aria-pressed={layout === "grid"} onClick={() => onLayout("grid")}><LayoutGrid size={16} /></button>
       </div>
       {inFolder && <button type="button" className="icon-button has-edge" title="New folder" aria-label="New folder" onClick={onNewFolder}><FolderPlus size={18} /></button>}
+      <button type="button" className="button" onClick={onScan}><ScanLine size={16} aria-hidden="true" />Scan</button>
       <button type="button" className="button is-main" onClick={onAdd}><Plus size={17} aria-hidden="true" />Add files</button>
     </div>
   );

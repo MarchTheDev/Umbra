@@ -10,6 +10,7 @@ import { canEdit, Editor } from "./Editor";
 import { Files, type Layout } from "./Files";
 import { counted, INBOX, isInside, kindOf, movedPlace, movesByDate, parentOf, nameOf, rearranged, shownIn, type Sort, type View } from "./library";
 import { Menu, type MenuItem, type OpenMenu } from "./Menu";
+import { Scan, type NewFile } from "./Scan";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { Trash } from "./Trash";
@@ -42,7 +43,7 @@ export function App() {
   const [sort, setSort] = useState(() => remembered<Sort>("sort", "mine"));
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [task, setTask] = useState<"edit" | null>(null);
+  const [task, setTask] = useState<"edit" | "scan" | null>(null);
   /** Whether leaving the task would lose something. */
   const unsaved = useRef(false);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -140,7 +141,7 @@ export function App() {
     unsaved.current = false;
     setTask(null);
   };
-  /** Leaves what is being edited, and asks first when something would be lost. */
+  /** Leaves what is being edited or scanned, and asks first when something would be lost. */
   const leave = (act: () => void) => {
     const end = () => {
       endTask();
@@ -149,8 +150,8 @@ export function App() {
     if (!unsaved.current) return end();
     setDialog({
       kind: "confirm",
-      title: "Throw your changes away?",
-      text: "What you changed has not been saved.",
+      title: task === "scan" ? "Throw these pages away?" : "Throw your changes away?",
+      text: task === "scan" ? "The scanned pages have not been saved." : "What you changed has not been saved.",
       button: "Throw away",
       onConfirm: async () => end(),
     });
@@ -279,6 +280,18 @@ export function App() {
       endTask();
       setToast({ text: "Saved. The version before is in the trash" });
     });
+  const saveScan = async (made: NewFile[], target: string, tags: string[]) => {
+    const places: string[] = [];
+    for (const { name, bytes } of made) {
+      const text = await run(api.createFile(target, name, bytes), (after) => places.push(...after.places));
+      if (text) return text;
+    }
+    for (const tag of tags) await act(api.markFiles(places, { addTag: tag }));
+    endTask();
+    go({ kind: "folder", path: parentOf(places[0] ?? target) });
+    setFresh(places);
+    setToast({ text: `Saved ${places.length === 1 ? nameOf(places[0]) : counted(places.length, "picture")}` });
+  };
   const merge = async (pdfs: Entry[]) => {
     try {
       const [{ merged }, ...files] = await Promise.all([import("./pdfPages"), ...pdfs.map((entry) => fetch(fileUrl(library.root, entry)).then(async (answer) => new Uint8Array(await answer.arrayBuffer())))]);
@@ -400,7 +413,15 @@ export function App() {
           }}
         />
         <div className="content">
-          {openEntry && task === "edit" ? (
+          {task === "scan" ? (
+            <Scan
+              library={library}
+              folder={folder}
+              onChanged={(changed) => { unsaved.current = changed; }}
+              onSave={saveScan}
+              onClose={() => leave(() => undefined)}
+            />
+          ) : openEntry && task === "edit" ? (
             <Editor
               root={library.root}
               entry={openEntry}
@@ -434,6 +455,7 @@ export function App() {
               onLayout={setLayout}
               onSort={setSort}
               onAdd={add}
+              onScan={() => setTask("scan")}
               onNewFolder={() => askNewFolder(folder)}
               onSelect={setSelected}
               onOpen={showEntry}

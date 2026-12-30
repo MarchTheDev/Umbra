@@ -79,3 +79,24 @@ textarea.text:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .sheet:hover .icon-button:hover:enabled { background: var(--panel); }
 .sheet-buttons span { min-width: 20px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 650; text-align: center; }
 .sheet-buttons .is-apart { margin-left: auto; }
+
+/* Scanning */
+.scan { display: grid; grid-template-columns: minmax(0, 1fr) 288px; min-height: 0; animation: open 0.22s var(--ease); }
+.scan-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.scan-main .empty { margin-top: 24px; }
+.scan-status { color: var(--muted); font-size: 13px; }
+.scan-main .icon-button { margin-left: 6px; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--ground); }
+.choice button { height: 32px; border-radius: 6px; color: var(--muted); font-weight: 650; text-align: center; transition: background-color 0.15s; }
+.choice [aria-pressed="true"] { color: var(--text); background: var(--panel); box-shadow: 0 1px 3px #0002; }
+.scan-field label, .scan-field h3 { display: block; margin-bottom: 6px; color: var(--muted); font-size: 13px; font-weight: 650; }
+.scan-row { display: flex; gap: 6px; }
+.scan-field select, .scan-field input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--ground); text-overflow: ellipsis; }
+.scan-field option { color: var(--text); background: var(--panel); }
+.scan-check { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+.scan-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--focus); }
+.scan-more summary { color: var(--muted); font-weight: 650; cursor: default; }
+.scan-more .scan-field { margin-top: 12px; }
+.scan-save { display: grid; gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+.scan-save .tag { height: 28px; }
+.scan-save .tag.is-off { color: var(--muted); background: none; box-shadow: inset 0 0 0 1px var(--line); }
