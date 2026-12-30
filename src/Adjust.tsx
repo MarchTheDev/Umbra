@@ -68,7 +68,11 @@ export function Adjust({ picture, edit, onChange, onFilterAll, children }: Props
 function Sample({ picture, edit: { turn, corners }, filter }: { picture: Drawable; edit: PictureEdit; filter: Filter }) {
   const place = useRef<HTMLDivElement>(null);
   const small = useMemo(() => draw(picture, UNCHANGED, 480), [picture]);
-  useEffect(() => place.current!.replaceChildren(draw(small, { turn, corners, filters: { ...NO_FILTERS, filter } })), [small, turn, corners, filter]);
+  // A moment later, so that it does not hold up what is happening in the large picture.
+  useEffect(() => {
+    const timer = window.setTimeout(() => place.current!.replaceChildren(draw(small, { turn, corners, filters: { ...NO_FILTERS, filter } })), 80);
+    return () => window.clearTimeout(timer);
+  }, [small, turn, corners, filter]);
   return <div ref={place} className="filter-sample" />;
 }
 

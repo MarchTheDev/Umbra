@@ -49,13 +49,19 @@ function paperLight(data: Uint8ClampedArray, width: number, height: number) {
   };
   spread((near) => Math.max(...near));
   spread((near) => near.reduce((sum, value) => sum + value, 0) / near.length);
-  return (x: number, y: number, part: number) => {
-    const [px, py] = [Math.max(0, Math.min(across - 1, (x + 0.5) / size - 0.5)), Math.max(0, Math.min(down - 1, (y + 0.5) / size - 0.5))];
-    const [left, top] = [Math.floor(px), Math.floor(py)];
-    const [right, below] = [Math.min(across - 1, left + 1), Math.min(down - 1, top + 1)];
-    const [dx, dy] = [px - left, py - top];
-    const at = (column: number, row: number) => light[(row * across + column) * 3 + part];
-    return (at(left, top) * (1 - dx) + at(right, top) * dx) * (1 - dy) + (at(left, below) * (1 - dx) + at(right, below) * dx) * dy;
+  /** Fills the light of one row of the picture, three numbers for each pixel. */
+  const line = new Float32Array(across * 3);
+  return (y: number, row: Float32Array) => {
+    const py = Math.max(0, Math.min(down - 1, (y + 0.5) / size - 0.5));
+    const top = Math.floor(py);
+    const [upper, lower, share] = [top * across * 3, Math.min(down - 1, top + 1) * across * 3, py - top];
+    for (let at = 0; at < line.length; at += 1) line[at] = light[upper + at] * (1 - share) + light[lower + at] * share;
+    for (let x = 0; x < width; x += 1) {
+      const px = Math.max(0, Math.min(across - 1, (x + 0.5) / size - 0.5));
+      const left = Math.floor(px);
+      const [one, other, share] = [left * 3, Math.min(across - 1, left + 1) * 3, px - left];
+      for (let part = 0; part < 3; part += 1) row[x * 3 + part] = line[one + part] * (1 - share) + line[other + part] * share;
+    }
   };
 }
 
@@ -64,13 +70,15 @@ export function applyFilters(data: Uint8ClampedArray, width: number, height: num
   const strength = contrast >= 0 ? 1 + contrast / 50 : 1 + contrast / 125;
   const tone = Uint8ClampedArray.from({ length: 256 }, (_, value) => (value - 128) * strength + 128 + brightness);
   const paper = filter === "document" || filter === "black" ? paperLight(data, width, height) : null;
+  const light = new Float32Array(paper ? width * 3 : 0);
   for (let y = 0; y < height; y += 1) {
+    paper?.(y, light);
     for (let x = 0; x < width; x += 1) {
       const at = (y * width + x) * 4;
       if (paper) {
         for (let part = 0; part < 3; part += 1) {
           // Paper becomes white and ink darker. What is really dark stays so.
-          const share = data[at + part] / Math.max(90, paper(x, y, part));
+          const share = data[at + part] / Math.max(90, light[x * 3 + part]);
           data[at + part] = (share - 0.12) * 310;
         }
       }

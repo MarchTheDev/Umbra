@@ -130,7 +130,7 @@ src/                         the interface
   drag.ts                    dragging files and folders
   arrange.ts                 neighbours making room during a drag
   look.ts                    the chosen theme and size
-  motion.ts                  whether movement is wanted
+  motion.ts                  how things turn, and whether movement is wanted
   library.ts                 sorting, filtering, names and dates
   pdf.ts                     reading and drawing PDFs
   pdfPages.ts                writing PDFs

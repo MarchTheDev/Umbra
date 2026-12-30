@@ -4,6 +4,7 @@ import { Adjust } from "./Adjust";
 import { api, diskUrl, type ScannedPage, type Scanner, type ScanSettings, type Snapshot } from "./api";
 import { NO_FILTERS } from "./filters";
 import { counted, INBOX, nameOf } from "./library";
+import { spin, turnBetween } from "./motion";
 import { comingPage, draw, encode, isUnchanged, loadPicture, paperIn, turned, UNCHANGED, type PictureEdit } from "./pictures";
 import type { PagePicture } from "./pdfPages";
 import { Select } from "./Select";
@@ -282,7 +283,15 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
 
 function Small({ sheet: { small, edit } }: { sheet: Sheet }) {
   const place = useRef<HTMLDivElement>(null);
-  useEffect(() => place.current!.replaceChildren(draw(small, edit, 360)), [small, edit]);
+  const shown = useRef(edit.turn);
+  useEffect(() => {
+    const before = (place.current!.firstElementChild as HTMLElement | null)?.offsetHeight;
+    const page = draw(small, edit, 360);
+    place.current!.replaceChildren(page);
+    const by = turnBetween(shown.current, edit.turn);
+    shown.current = edit.turn;
+    if (before) spin(page, by, by % 180 ? page.offsetWidth / before : 1);
+  }, [small, edit]);
   return <div ref={place} className="sheet-canvas" />;
 }
 
