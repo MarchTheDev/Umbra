@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, PanelRight, Search, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { nameOf, type View } from "./library";
-import { TOOLS } from "./tools";
+import { TOOLS } from "./toolbox";
 import { WindowControls } from "./WindowControls";
 import { toggleFullScreen } from "./windowChrome";
 

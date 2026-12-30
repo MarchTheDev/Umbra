@@ -137,7 +137,7 @@ src/                         the interface
   pictures.ts                drawing changed pictures and finding the paper
   shape.ts                   four corners, and making them straight
   filters.ts                 white paper, grey, brightness and contrast
-  tools.ts                   what each tool asks and does
+  toolbox.ts                 what each tool asks and does
   text.ts                    reading and writing text files
   undo.ts                    Ctrl+Z and what is not saved yet
   api.ts                     the commands of the Rust side

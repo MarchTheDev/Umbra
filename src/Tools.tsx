@@ -6,7 +6,7 @@ import { FileIcon } from "./FileIcon";
 import { counted, nameOf, parentOf, sizeText, type View } from "./library";
 import { Organise } from "./Organise";
 import { Select } from "./Select";
-import { canTake, sourceOf, TOOLS, type Made, type Tool } from "./tools";
+import { canTake, sourceOf, TOOLS, type Made, type Tool } from "./toolbox";
 
 interface Props {
   library: Snapshot;

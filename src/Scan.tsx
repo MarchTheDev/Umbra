@@ -8,7 +8,7 @@ import { comingPage, draw, encode, isUnchanged, loadPicture, paperIn, turned, UN
 import type { PagePicture } from "./pdfPages";
 import { Select } from "./Select";
 import { Sheets } from "./Sheets";
-import type { NewFile } from "./tools";
+import type { NewFile } from "./toolbox";
 import { Past, useUndoKey } from "./undo";
 
 interface Props {

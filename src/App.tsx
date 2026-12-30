@@ -15,7 +15,7 @@ import { Scan } from "./Scan";
 import { Neighbours } from "./Neighbours";
 import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
-import { canTake, TOOLS, type Made, type NewFile } from "./tools";
+import { canTake, TOOLS, type Made, type NewFile } from "./toolbox";
 import { Tools } from "./Tools";
 import { TopBar } from "./TopBar";
 import { Trash } from "./Trash";
