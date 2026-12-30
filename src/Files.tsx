@@ -3,6 +3,7 @@ import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEve
 import type { Entry, Marks, Snapshot } from "./api";
 import { FileIcon } from "./FileIcon";
 import { counted, dateText, daysUntil, expiryText, isExpiring, nameOf, parentOf, sizeText, type Sort, type View } from "./library";
+import { Select } from "./Select";
 import { Thumbnail } from "./Thumbnail";
 import { TITLES } from "./TopBar";
 
@@ -125,24 +126,24 @@ export function Files(props: Props) {
   );
 }
 
+export function titleOf(view: View, query: string): string {
+  if (query) return "Search results";
+  if (view.kind === "folder") return view.path ? nameOf(view.path) : "Folders";
+  return view.kind === "tags" ? view.tags.join(" + ") : TITLES[view.kind];
+}
+
 function Toolbar({ library, view, query, entries, layout, sort, inFolder, onLayout, onSort, onAdd, onScan, onNewFolder }: Props & { inFolder: boolean }) {
-  const title = query ? "Search results" : view.kind === "folder" ? (view.path ? nameOf(view.path) : "Folders") : view.kind === "tags" ? view.tags.join(" + ") : TITLES[view.kind];
   const folders = entries.filter((entry) => entry.folder).length;
   const counts = [folders && counted(folders, "folder"), counted(entries.length - folders, "file")].filter(Boolean).join(", ");
   const sorts = (Object.keys(SORTS) as Sort[]).filter((item) => inFolder || item !== "mine");
   return (
     <div className="toolbar">
       <div className="toolbar-title">
-        <h1>{title}</h1>
+        <h1>{titleOf(view, query)}</h1>
         <p>{entries.length || !library.entries.length ? counts : "Empty"}</p>
       </div>
       {view.kind !== "expiring" && (
-        <label className="sort">
-          <span>Sort by</span>
-          <select value={inFolder || sort !== "mine" ? sort : "name"} onChange={(event) => onSort(event.target.value as Sort)}>
-            {sorts.map((item) => <option key={item} value={item}>{SORTS[item]}</option>)}
-          </select>
-        </label>
+        <Select label="Sort by" value={inFolder || sort !== "mine" ? sort : "name"} options={sorts.map((item) => ({ value: item, label: SORTS[item] }))} onChange={onSort} />
       )}
       <div className="segments" role="group" aria-label="Layout">
         <button type="button" title="List" aria-label="List" aria-pressed={layout === "list"} onClick={() => onLayout("list")}><List size={17} /></button>

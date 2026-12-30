@@ -36,10 +36,6 @@
 .toolbar-title { flex: 1; min-width: 0; }
 .toolbar h1 { overflow: hidden; font-size: 21px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .toolbar p { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.sort { display: flex; align-items: center; color: var(--muted); }
-.sort > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.sort select { height: 36px; padding: 0 28px 0 12px; border: 1px solid var(--line); border-radius: var(--radius); appearance: none; background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%237b869d' stroke-width='1.6'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 11px center; color: var(--text); font-weight: 600; }
-.sort option { color: var(--text); background: var(--panel); }
 .segments { display: flex; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .segments button { display: grid; place-items: center; width: 32px; height: 30px; border-radius: 6px; color: var(--muted); transition: background-color 0.15s; }
 .segments button:hover { color: var(--text); }

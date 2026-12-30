@@ -1,5 +1,5 @@
-import type { LucideIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, type LucideIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 export interface MenuItem {
   label: string;
@@ -8,18 +8,25 @@ export interface MenuItem {
   danger?: boolean;
   /** Draws a line above it. */
   apart?: boolean;
+  /** For a choice: whether it is the one now. */
   checked?: boolean;
+  /** How far it is moved in. */
+  depth?: number;
   act: () => void;
 }
 
 export interface OpenMenu {
   x: number;
   y: number;
+  /** Where the menu ends when there is no room below. */
+  above?: number;
+  /** The least width. */
+  width?: number;
   items: MenuItem[];
 }
 
 /** A menu at a point of the window. The arrow keys move through it. */
-export function Menu({ menu, onClose }: { menu: OpenMenu; onClose: () => void }) {
+export function Menu({ menu, anchor, onClose }: { menu: OpenMenu; anchor?: RefObject<HTMLElement | null>; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: menu.x, top: menu.y });
   const before = useRef(document.activeElement as HTMLElement | null);
@@ -28,14 +35,17 @@ export function Menu({ menu, onClose }: { menu: OpenMenu; onClose: () => void })
     const { offsetWidth, offsetHeight } = box.current!;
     setPlace({
       left: Math.max(8, Math.min(menu.x, window.innerWidth - offsetWidth - 8)),
-      top: Math.max(8, Math.min(menu.y, window.innerHeight - offsetHeight - 8)),
+      top: menu.above !== undefined && menu.y + offsetHeight > window.innerHeight - 8 && menu.above - offsetHeight > 8
+        ? menu.above - offsetHeight
+        : Math.max(8, Math.min(menu.y, window.innerHeight - offsetHeight - 8)),
     });
-    box.current!.querySelector("button")?.focus();
+    (box.current!.querySelector<HTMLElement>('[aria-checked="true"]') ?? box.current!.querySelector("button"))?.focus();
   }, [menu]);
 
   useEffect(() => {
     const away = (event: Event) => {
-      if (!box.current?.contains(event.target as Node)) onClose();
+      const target = event.target as Node;
+      if (!box.current?.contains(target) && !anchor?.current?.contains(target)) onClose();
     };
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("blur", onClose);
@@ -55,19 +65,24 @@ export function Menu({ menu, onClose }: { menu: OpenMenu; onClose: () => void })
       event.preventDefault();
       close();
     }
+    const buttons = [...box.current!.querySelectorAll("button")];
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    // A letter goes to the next choice that begins with it.
+    if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey) {
+      const letter = event.key.toLowerCase();
+      [...buttons.slice(at + 1), ...buttons.slice(0, at + 1)].find((button) => button.textContent!.trim().toLowerCase().startsWith(letter))?.focus();
+    }
     const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
     event.preventDefault();
-    const buttons = [...box.current!.querySelectorAll("button")];
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
     buttons[(at + step + buttons.length) % buttons.length]?.focus();
   };
 
   return (
-    <div ref={box} className="menu" role="menu" style={place} onKeyDown={onKeyDown} onContextMenu={(event) => event.preventDefault()}>
-      {menu.items.map(({ label, icon: Icon, keys, danger, apart, checked, act }) => (
+    <div ref={box} className="menu" role="menu" style={{ ...place, minWidth: menu.width }} onKeyDown={onKeyDown} onContextMenu={(event) => event.preventDefault()}>
+      {menu.items.map(({ label, icon: Icon, keys, danger, apart, checked, depth = 0, act }, index) => (
         <button
-          key={label}
+          key={index}
           type="button"
           role={checked === undefined ? "menuitem" : "menuitemradio"}
           aria-checked={checked}
@@ -77,8 +92,9 @@ export function Menu({ menu, onClose }: { menu: OpenMenu; onClose: () => void })
             act();
           }}
         >
-          {Icon ? <Icon size={16} aria-hidden="true" /> : <span className="menu-mark" />}
-          <span>{label}</span>
+          {Icon && <Icon size={16} aria-hidden="true" />}
+          <span style={{ paddingLeft: depth * 14 }}>{label}</span>
+          {checked && <Check size={16} strokeWidth={2.4} aria-hidden="true" />}
           {keys && <kbd>{keys}</kbd>}
         </button>
       ))}

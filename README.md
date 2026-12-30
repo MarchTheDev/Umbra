@@ -109,7 +109,8 @@ src/                         the interface
   Scan.tsx                   scanning pages and saving them
   Trash.tsx                  what was deleted
   Dialogs.tsx                names, tags, moving and confirming
-  Menu.tsx                   right-click menus
+  Menu.tsx                   menus
+  Select.tsx                 a choice that opens as a menu
   Thumbnail.tsx              small pictures of files
   FileIcon.tsx               icons of folders and files
   Fold.tsx                   folders rolling open and closed
