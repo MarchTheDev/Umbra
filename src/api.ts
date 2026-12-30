@@ -64,7 +64,7 @@ export interface ScanSettings {
   bothSides: boolean;
   colour: "colour" | "grey" | "black";
   dpi: number;
-  paper: "fit" | "a4" | "a5" | "letter";
+  paper: "fit" | "a4" | "a5" | "a6" | "letter";
 }
 
 export interface ScannedPage {

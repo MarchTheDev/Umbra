@@ -36,8 +36,8 @@ else opens in its own program.
 **Edit:** Change text, crop and turn pictures, and put the pages of a PDF in
 order, turn them or take them out. Several PDFs can be merged into one.
 
-**Scan:** Scan from the glass or the feeder. Pages are cropped to the paper and
-saved as one PDF, or as pictures.
+**Scan:** Scan from the glass or the feeder. Pages show up while they are
+scanned, are cropped to the paper and saved as one PDF, or as pictures.
 
 **Undo:** `Ctrl + Z` takes back what you did last, again and again. Deleted files,
 and the version before an edit, wait in the trash for 30 days.
@@ -147,6 +147,7 @@ src-tauri/                   the Rust side
   src/trash.rs               deleting and putting back
   src/scan/mod.rs            scan settings and handing on pages
   src/scan/windows.rs        scanning through Windows
+  src/scan/wia.rs            the same, page by page as it comes
   src/scan/linux.rs          scanning through SANE
 packaging/
   version.mjs                copies VERSION to the files that repeat it

@@ -4,9 +4,11 @@ import { api, diskUrl, type ScannedPage, type Scanner, type ScanSettings, type S
 import { Cropper } from "./Cropper";
 import { EditTools } from "./Editor";
 import { counted, INBOX, nameOf } from "./library";
-import { draw, encode, isWhole, loadPicture, paperIn, turned, UNCHANGED, WHOLE, type PictureEdit } from "./pictures";
+import { comingPage, draw, encode, isWhole, loadPicture, paperIn, turned, UNCHANGED, WHOLE, type PictureEdit } from "./pictures";
 import type { PagePicture } from "./pdfPages";
+import { Select } from "./Select";
 import { Sheets } from "./Sheets";
+import { Past, useUndoKey } from "./undo";
 
 export interface NewFile {
   name: string;
@@ -51,6 +53,7 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
   const [scanners, setScanners] = useState<Scanner[] | null>(null);
   const [settings, setSettings] = useState(rememberedSettings);
   const [sheets, setSheets] = useState<Sheet[]>([]);
+  const [coming, setComing] = useState<{ canvas: HTMLCanvasElement; share: number } | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -60,6 +63,16 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
   const [tags, setTags] = useState<string[]>([]);
   const here = useRef(true);
   const count = useRef(0);
+
+  const past = useRef(new Past<Sheet[]>());
+  const changeSheets = (next: Sheet[], group?: string) => {
+    past.current.keep(sheets, group);
+    setSheets(next);
+  };
+  useUndoKey(() => {
+    const before = past.current.back();
+    if (before) setSheets(before);
+  });
 
   const set = (change: Partial<Kept>) => setSettings((now) => ({ ...now, ...change }));
   useEffect(() => localStorage.setItem("scan", JSON.stringify(settings)), [settings]);
@@ -89,15 +102,26 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
   const scanner = scanners?.find((one) => one.id === settings.scanner) ?? scanners?.[0];
   const feeder = !!scanner?.feeder && (settings.feeder || !scanner.glass);
 
+  /** Shows a page while it comes, and ends it once the paper has gone by. */
+  const watch = async ({ path, dpi, coming: size }: ScannedPage, end: boolean) => {
+    const page = await comingPage(`${diskUrl(path)}?size=${size}`, dpi);
+    if (!page || !here.current) return;
+    setComing(page);
+    if (end && page.ended) await api.endPage(path);
+  };
   const add = async ({ path, dpi }: ScannedPage, fit: boolean) => {
     const url = diskUrl(path);
     const { picture } = await loadPicture(url);
     const small = draw(picture, UNCHANGED, 1200);
     picture.close();
-    const cut = (fit && paperIn(small)) || WHOLE;
+    const cut = paperIn(small, fit);
     count.current += 1;
     const sheet = { id: `sheet-${count.current}`, url, dpi, small, edit: { turn: 0, cut } };
-    if (here.current) setSheets((now) => [...now, sheet]);
+    if (!here.current) return;
+    setComing(null);
+    setSheets((now) => [...now, sheet]);
+    // A page that was scanned stays, whatever is taken back.
+    past.current.each((before) => [...before, sheet]);
   };
   const scan = async () => {
     if (!scanner) return;
@@ -105,15 +129,26 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
     setProblem("");
     // Pages are read one after the other, so they stay in the order they came.
     let reading = Promise.resolve();
+    let watching = false;
+    const fit = settings.paper === "fit";
     try {
       await api.scan({ scanner: scanner.id, feeder, bothSides: feeder && scanner.bothSides && settings.bothSides, colour: settings.colour, dpi: settings.dpi, paper: settings.paper }, (page) => {
-        reading = reading.then(() => add(page, settings.paper === "fit")).catch(() => setProblem("A page could not be read"));
+        if (page.coming !== null) {
+          // Looking takes a moment, and what came meanwhile is seen the next time.
+          if (watching) return;
+          watching = true;
+          reading = reading.then(() => watch(page, feeder && fit && !settings.photo)).catch(() => undefined).finally(() => { watching = false; });
+          return;
+        }
+        // A feeder looks at its whole width, however small the paper is.
+        reading = reading.then(() => add(page, fit || feeder)).catch(() => setProblem("A page could not be read"));
       });
       await reading;
     } catch (error) {
       await reading;
       setProblem(String(error));
     }
+    setComing(null);
     setScanning(false);
   };
 
@@ -144,7 +179,7 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
     if (here.current) setSaving(false);
   };
 
-  const change = (id: string, edit: PictureEdit) => setSheets((now) => now.map((sheet) => (sheet.id === id ? { ...sheet, edit } : sheet)));
+  const change = (id: string, edit: PictureEdit, group?: string) => changeSheets(sheets.map((sheet) => (sheet.id === id ? { ...sheet, edit } : sheet)), group);
   const cutting = sheets.find((sheet) => sheet.id === opened);
   const folders = library.entries.filter((entry) => entry.folder && entry.path !== INBOX);
   const status = scanning ? "Scanning..." : sheets.length ? counted(sheets.length, "page") : scanners === null ? "Looking for scanners..." : "";
@@ -164,15 +199,19 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
               <button type="button" className="button" disabled={isWhole(cutting.edit.cut)} onClick={() => change(cutting.id, { ...cutting.edit, cut: WHOLE })}>Whole page</button>
               <button type="button" className="button is-main" onClick={() => setOpened(null)}><Check size={16} aria-hidden="true" />Done</button>
             </EditTools>
-            <Cropper picture={cutting.small} edit={cutting.edit} onChange={(cut) => change(cutting.id, { ...cutting.edit, cut })} />
+            <Cropper picture={cutting.small} edit={cutting.edit} onChange={(cut) => change(cutting.id, { ...cutting.edit, cut }, `cut ${cutting.id}`)} />
           </>
         ) : sheets.length ? (
           <>
             <EditTools hint="Click a page to crop it. Drag pages to put them in order." />
             <div className="sheets-scroll">
-              <Sheets pages={sheets} show={(sheet) => <Small sheet={sheet} />} onChange={setSheets} onTurn={(sheet) => change(sheet.id, turned(sheet.edit))} onOpen={(sheet) => setOpened(sheet.id)} canBeEmpty />
+              <Sheets pages={sheets} show={(sheet) => <Small sheet={sheet} />} onChange={changeSheets} onTurn={(sheet) => change(sheet.id, turned(sheet.edit))} onOpen={(sheet) => setOpened(sheet.id)} canBeEmpty>
+                {coming && <li className="sheet"><div className="sheet-picture"><Coming {...coming} /></div></li>}
+              </Sheets>
             </div>
           </>
+        ) : coming ? (
+          <div className="scan-stage"><Coming {...coming} /></div>
         ) : (
           <div className="empty">
             <ScanLine size={44} strokeWidth={1.4} aria-hidden="true" />
@@ -188,11 +227,9 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
           <button type="button" aria-pressed={settings.photo} onClick={() => set({ photo: true, colour: "colour", dpi: 600 })}>Photo</button>
         </div>
         <div className="scan-field">
-          <label htmlFor="scanner">Scanner</label>
+          <h3>Scanner</h3>
           <div className="scan-row">
-            <select id="scanner" value={scanner?.id ?? ""} disabled={!scanners?.length || scanning} onChange={(event) => set({ scanner: event.target.value })}>
-              {scanners?.length ? scanners.map((one) => <option key={one.id} value={one.id}>{one.name}</option>) : <option value="">{scanners ? "None found" : "Looking..."}</option>}
-            </select>
+            <Select label="Scanner" value={scanner?.id ?? ""} options={(scanners ?? []).map(({ id, name }) => ({ value: id, label: name }))} empty={scanners ? "None found" : "Looking..."} disabled={scanning} onChange={(id) => set({ scanner: id })} />
             <button type="button" className="icon-button has-edge" title="Look again" aria-label="Look for scanners again" disabled={!scanners || scanning} onClick={look}><RefreshCw size={16} /></button>
           </div>
         </div>
@@ -202,7 +239,7 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
           <summary>More options</summary>
           <Choice label="Colour" value={settings.colour} options={{ colour: "Colour", grey: "Grey", black: "Black and white" }} onChange={(colour) => set({ colour })} />
           <Choice label="Sharpness" value={String(settings.dpi)} options={{ 150: "Small file (150 dpi)", 200: "Fair (200 dpi)", 300: "Good (300 dpi)", 600: "Finest (600 dpi)" }} onChange={(dpi) => set({ dpi: Number(dpi) })} />
-          <Choice label="Page size" value={settings.paper} options={{ fit: "Crop to the paper", a4: "A4", a5: "A5", letter: "Letter" }} onChange={(paper) => set({ paper })} />
+          <Choice label="Page size" value={settings.paper} options={{ fit: "Crop to the paper", a4: "A4", a5: "A5", a6: "A6", letter: "Letter" }} onChange={(paper) => set({ paper })} />
         </details>
         {scanning ? (
           <button type="button" className="button" onClick={() => void api.stopScan()}><Square size={14} aria-hidden="true" />Stop</button>
@@ -217,12 +254,13 @@ export function Scan({ library, folder, onChanged, onSave, onClose }: Props) {
               <input id="scan-name" value={name} autoComplete="off" spellCheck={false} onChange={(event) => setName(event.target.value)} />
             </div>
             <div className="scan-field">
-              <label htmlFor="scan-folder">Folder</label>
-              <select id="scan-folder" value={target} onChange={(event) => setTarget(event.target.value)}>
-                <option value={INBOX}>{INBOX}</option>
-                <option value="">Folders</option>
-                {folders.map(({ path }) => <option key={path} value={path}>{`${"\u2003".repeat(path.split("/").length)}${nameOf(path)}`}</option>)}
-              </select>
+              <h3>Folder</h3>
+              <Select
+                label="Folder"
+                value={target}
+                options={[{ value: INBOX, label: INBOX }, { value: "", label: "Folders" }, ...folders.map(({ path }) => ({ value: path, label: nameOf(path), depth: path.split("/").length }))]}
+                onChange={setTarget}
+              />
             </div>
             {Object.keys(library.tags).length > 0 && (
               <div className="scan-field">
@@ -249,13 +287,23 @@ function Small({ sheet: { small, edit } }: { sheet: Sheet }) {
   return <div ref={place} className="sheet-canvas" />;
 }
 
+/** A page as far as it has come, with a line where the scanner is. */
+function Coming({ canvas, share }: { canvas: HTMLCanvasElement; share: number }) {
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => place.current!.replaceChildren(canvas), [canvas]);
+  return (
+    <div className="coming" role="img" aria-label="The page being scanned" style={{ aspectRatio: `${canvas.width} / ${canvas.height}` }}>
+      <div ref={place} />
+      <span style={{ top: `${share * 100}%` }} />
+    </div>
+  );
+}
+
 function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Record<T, string>; onChange: (value: T) => void }) {
   return (
     <div className="scan-field">
-      <label htmlFor={`scan-${label}`}>{label}</label>
-      <select id={`scan-${label}`} value={value} onChange={(event) => onChange(event.target.value as T)}>
-        {(Object.entries(options) as [T, string][]).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-      </select>
+      <h3>{label}</h3>
+      <Select label={label} value={value} options={(Object.entries(options) as [T, string][]).map(([key, text]) => ({ value: key, label: text }))} onChange={onChange} />
     </div>
   );
 }

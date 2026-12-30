@@ -66,6 +66,32 @@ export function findPaper(pixels: Uint8ClampedArray, width: number, height: numb
   return { left: across.from / width, top: down.from / height, right: across.to / width, bottom: down.to / height };
 }
 
+/** How many whole rows of a page that is still coming are there. A JPEG shows the rest as one even grey, and it comes from left to right. */
+export function rowsHere(pixels: Uint8ClampedArray, width: number, height: number): number {
+  let rows = height;
+  while (rows > 0) {
+    const end = pixels.subarray((rows * width - Math.ceil(width / 40)) * 4, rows * width * 4);
+    if (!end.every((value, at) => at % 4 === 3 || Math.abs(value - 128) <= 1)) break;
+    rows -= 1;
+  }
+  return rows;
+}
+
+/** Whether a sheet of paper has gone by and at least `after` rows of nothing but dark have come since. */
+export function paperEnded(pixels: Uint8ClampedArray, width: number, rows: number, after: number): boolean {
+  const bright = (y: number) => {
+    let found = 0;
+    for (let at = y * width * 4; at < (y + 1) * width * 4; at += 4) found += Number(pixels[at] * 0.3 + pixels[at + 1] * 0.59 + pixels[at + 2] * 0.11 > 110);
+    return found;
+  };
+  const from = rows - after;
+  if (from < after / 2) return false;
+  for (let y = from; y < rows; y += 1) if (bright(y) > width * 0.04) return false;
+  let paper = 0;
+  for (let y = 0; y < from; y += 1) paper += Number(bright(y) > width * 0.1);
+  return paper >= after / 2;
+}
+
 /** Draws a picture turned and cut, no larger than `largest` on its longer side. */
 export function draw(picture: Drawable, { turn, cut }: PictureEdit, largest = Infinity): HTMLCanvasElement {
   const lying = turn % 180 !== 0;
@@ -92,9 +118,39 @@ export async function loadPicture(url: string): Promise<{ picture: ImageBitmap; 
   return { picture: await createImageBitmap(file), file };
 }
 
-export function paperIn(picture: Drawable): Cut | null {
+const pixelsOf = (canvas: HTMLCanvasElement) => canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
+
+/** The part of a scan to keep: the sheet of paper when `fit` is wanted, and never what did not come. */
+export function paperIn(picture: Drawable, fit: boolean): Cut {
   const small = draw(picture, UNCHANGED, 600);
-  return findPaper(small.getContext("2d")!.getImageData(0, 0, small.width, small.height).data, small.width, small.height);
+  const { width, height } = small;
+  const pixels = pixelsOf(small);
+  const rows = rowsHere(pixels, width, height) || height;
+  const share = rows / height;
+  const cut = (fit && findPaper(pixels.subarray(0, rows * width * 4), width, rows)) || WHOLE;
+  return { ...cut, top: cut.top * share, bottom: cut.bottom * share };
+}
+
+/** A page as far as it has come. Nothing when there is too little of it to show. */
+export async function comingPage(url: string, dpi: number): Promise<{ canvas: HTMLCanvasElement; share: number; ended: boolean } | null> {
+  const answer = await fetch(url, { cache: "no-store" });
+  // A JPEG without its end is refused, so it gets one.
+  const file = new Blob([await answer.arrayBuffer(), new Uint8Array([0xff, 0xd9])], { type: "image/jpeg" });
+  const picture = await createImageBitmap(file).catch(() => null);
+  if (!picture) return null;
+  const canvas = draw(picture, UNCHANGED, 900);
+  const perInch = (dpi * canvas.height) / picture.height;
+  picture.close();
+  const pixels = pixelsOf(canvas);
+  const rows = rowsHere(pixels, canvas.width, canvas.height);
+  if (!rows) return null;
+  // Two centimetres of nothing after the paper.
+  const ended = paperEnded(pixels, canvas.width, rows, Math.round(perInch * 0.8));
+  const shown = document.createElement("canvas");
+  shown.width = canvas.width;
+  shown.height = canvas.height;
+  shown.getContext("2d")!.drawImage(canvas, 0, 0, canvas.width, rows, 0, 0, canvas.width, rows);
+  return { canvas: shown, share: rows / canvas.height, ended };
 }
 
 export async function encode(canvas: HTMLCanvasElement, type: "image/jpeg" | "image/png"): Promise<Uint8Array> {

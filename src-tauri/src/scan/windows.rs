@@ -1,4 +1,8 @@
-//! Scanning with the scanner service of Windows.
+//! Scanning with the scanner service of Windows. Pages come through WIA, which hands them over while they are scanned;
+//! where that does not work, the newer service gives them whole.
+
+#[path = "wia.rs"]
+mod wia;
 
 use super::{Mode, Pages, Paper, Scanner, Settings, Stop};
 use std::{thread::sleep, time::{Duration, Instant}};
@@ -93,10 +97,13 @@ fn prepare(scanner: &ImageScanner, settings: &Settings) -> Result<(Source, u32)>
             Paper::Fit => None,
             Paper::A4 => Some(PrintMediaSize::IsoA4),
             Paper::A5 => Some(PrintMediaSize::IsoA5),
+            Paper::A6 => Some(PrintMediaSize::IsoA6),
             Paper::Letter => Some(PrintMediaSize::NorthAmericaLetter),
         };
         if let Some(size) = size && feeder.IsPageSizeSupported(size, PrintOrientation::Portrait)? {
             feeder.SetPageSize(size)?;
+        } else if feeder.CanAutoDetectPageSize()? {
+            feeder.SetAutoDetectPageSize(true)?;
         }
     }
     for kind in [ImageScannerFormat::Jpeg, ImageScannerFormat::Png, ImageScannerFormat::DeviceIndependentBitmap] {
@@ -131,5 +138,10 @@ fn work(settings: &Settings, stop: &Stop, pages: &mut Pages) -> Result<()> {
 }
 
 pub fn scan(settings: &Settings, stop: &Stop, pages: &mut Pages) -> std::result::Result<(), String> {
-    work(settings, stop, pages).map_err(explain)
+    match wia::scan(settings, stop, pages) {
+        // The scanner itself says what is wrong, such as no paper. Asking in another way would not help.
+        Err(error) if (error.code().0 as u32) >> 16 == 0x8021 => Err(explain(error)),
+        Err(_) if pages.seen.is_empty() && !stop.asked() => work(settings, stop, pages).map_err(explain),
+        done => done.map_err(explain),
+    }
 }

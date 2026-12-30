@@ -10,7 +10,7 @@ mod windows;
 use windows as system;
 
 use serde::{Deserialize, Serialize};
-use std::{fs, path::{Path, PathBuf}, sync::atomic::{AtomicBool, Ordering}, time::{Duration, SystemTime}};
+use std::{fs, io::Write, path::{Path, PathBuf}, sync::{Mutex, PoisonError, atomic::{AtomicBool, Ordering}}, time::{Duration, SystemTime}};
 
 pub use system::find;
 
@@ -30,7 +30,7 @@ pub enum Mode { Colour, Grey, Black }
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Paper { Fit, A4, A5, Letter }
+pub enum Paper { Fit, A4, A5, A6, Letter }
 
 impl Paper {
     /// Width and height in millimetres. With `Fit` the scanner takes all it can see.
@@ -39,12 +39,13 @@ impl Paper {
             Self::Fit => None,
             Self::A4 => Some((210.0, 297.0)),
             Self::A5 => Some((148.0, 210.0)),
+            Self::A6 => Some((105.0, 148.0)),
             Self::Letter => Some((215.9, 279.4)),
         }
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     scanner: String,
@@ -59,26 +60,70 @@ pub struct Settings {
 pub struct Page {
     pub path: PathBuf,
     pub dpi: u32,
+    /// Bytes of a page that is still coming, and nothing for a whole one.
+    pub coming: Option<u64>,
 }
 
-/// Whether the person asked to stop.
+/// What the window asks of a scan that is running.
 #[derive(Default)]
-pub struct Stop(AtomicBool);
+pub struct Stop {
+    asked: AtomicBool,
+    ended: Mutex<Option<PathBuf>>,
+}
 
 impl Stop {
-    pub fn set(&self, stop: bool) { self.0.store(stop, Ordering::Relaxed) }
-    fn asked(&self) -> bool { self.0.load(Ordering::Relaxed) }
+    pub fn set(&self, stop: bool) {
+        self.asked.store(stop, Ordering::Relaxed);
+        self.end(None);
+    }
+    fn asked(&self) -> bool { self.asked.load(Ordering::Relaxed) }
+
+    /// The window sees the end of the paper on a page that is still coming, so the rest of it is not needed.
+    pub fn end(&self, page: Option<PathBuf>) {
+        *self.ended.lock().unwrap_or_else(PoisonError::into_inner) = page;
+    }
+    fn ended(&self) -> Option<PathBuf> {
+        self.ended.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
 }
 
-/// Hands on each picture in a folder once, as soon as it is whole.
+/// The name a page has while it is coming: `page-0001.jpg.part`.
+const COMING: &str = "part";
+const JPEG_END: [u8; 2] = [0xff, 0xd9];
+
+/// Hands on each picture in a folder once, as soon as it is whole, and tells how far the one that is coming has got.
 struct Pages<'a> {
     folder: &'a Path,
     dpi: u32,
     seen: Vec<PathBuf>,
+    told: u64,
     give: &'a mut dyn FnMut(Page),
 }
 
 impl Pages<'_> {
+    fn coming(&self) -> Option<PathBuf> {
+        let parts = fs::read_dir(self.folder).into_iter().flatten().flatten().map(|item| item.path());
+        parts.filter(|path| path.extension().is_some_and(|ending| ending == COMING) && !path.with_extension("").exists()).max()
+    }
+
+    /// Looks at what the window asks. Returns whether the scanner has to stop, keeping what came of the page.
+    fn should_stop(&self, stop: &Stop) -> bool {
+        let coming = self.coming();
+        let ended = stop.ended().is_some_and(|page| Some(page) == coming);
+        if !ended && !stop.asked() {
+            return false;
+        }
+        // Without its end a JPEG is not read by every program.
+        if let Some(part) = coming.filter(|part| part.with_extension("").extension().is_some_and(|ending| ending == "jpg"))
+            && let Ok(mut bytes) = fs::read(&part)
+            && !bytes.is_empty()
+            && let Ok(mut page) = fs::File::create(part.with_extension("")) {
+                bytes.extend(JPEG_END);
+                let _ = page.write_all(&bytes);
+            }
+        true
+    }
+
     fn look(&mut self, finished: bool) {
         let mut found: Vec<(SystemTime, PathBuf)> = fs::read_dir(self.folder)
             .into_iter()
@@ -94,15 +139,23 @@ impl Pages<'_> {
             // The newest one may still be growing.
             if finished || index < last || written.elapsed().is_ok_and(|age| age > Duration::from_secs(3)) {
                 self.seen.push(path.clone());
-                (self.give)(Page { path, dpi: self.dpi });
+                self.told = 0;
+                (self.give)(Page { path, dpi: self.dpi, coming: None });
             }
         }
+        if !finished
+            && let Some(path) = self.coming()
+            && let Ok(size) = fs::metadata(&path).map(|details| details.len())
+            && size != self.told {
+                self.told = size;
+                (self.give)(Page { path, dpi: self.dpi, coming: Some(size) });
+            }
     }
 }
 
 /// Scans until the feeder is empty, or one page from the glass. Pages already scanned are kept when a later one fails.
 pub fn scan(settings: &Settings, folder: &Path, stop: &Stop, give: &mut dyn FnMut(Page)) -> Result<(), String> {
-    let mut pages = Pages { folder, dpi: settings.dpi, seen: Vec::new(), give };
+    let mut pages = Pages { folder, dpi: settings.dpi, seen: Vec::new(), told: 0, give };
     let done = system::scan(settings, stop, &mut pages);
     pages.look(true);
     match done {
@@ -124,13 +177,22 @@ mod tests {
             fs::write(folder.join(name), "x").unwrap();
         }
         let mut names = Vec::new();
-        let mut give = |page: Page| names.push(page.path.file_name().unwrap().to_string_lossy().into_owned());
-        let mut pages = Pages { folder: &folder, dpi: 300, seen: Vec::new(), give: &mut give };
+        let mut give = |page: Page| names.push((page.path.file_name().unwrap().to_string_lossy().into_owned(), page.coming));
+        let mut pages = Pages { folder: &folder, dpi: 300, seen: Vec::new(), told: 0, give: &mut give };
         pages.look(false);
         assert_eq!(pages.seen.len(), 1);
+        pages.look(false);
         pages.look(true);
+        let stop = Stop::default();
+        stop.end(Some(folder.join("page-2.jpg.part")));
+        assert!(!pages.should_stop(&stop));
+        stop.end(Some(folder.join("page-3.jpg.part")));
+        assert!(pages.should_stop(&stop));
         pages.look(true);
+        let kept = fs::read(folder.join("page-3.jpg")).unwrap();
         let _ = fs::remove_dir_all(&folder);
-        assert_eq!(names, ["page-1.jpg", "page-2.jpg"]);
+        assert_eq!(kept, [b'x', 0xff, 0xd9]);
+        let whole = |name: &str| (name.to_string(), None);
+        assert_eq!(names, [whole("page-1.jpg"), ("page-3.jpg.part".into(), Some(1)), whole("page-2.jpg"), whole("page-3.jpg")]);
     }
 }

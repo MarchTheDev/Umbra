@@ -17,7 +17,9 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.101", features = ["Devices_Enumeration", "Devices_Scanners", "Foundation_Collections", "Graphics_Printing", "Storage", "Storage_Search", "Storage_Streams"] }
+# The part of `windows` its `implement` macro asks for by name.
+windows-core = "0.101"
+windows = { version = "0.101", features = ["Devices_Enumeration", "Devices_Scanners", "Foundation_Collections", "Graphics_Printing", "Storage", "Storage_Search", "Storage_Streams", "Win32_Devices_ImageAcquisition", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell"] }
 
 [profile.release]
 codegen-units = 1

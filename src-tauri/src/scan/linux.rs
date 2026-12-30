@@ -54,7 +54,7 @@ fn nearest(offered: &[&str], wanted: u32) -> u32 {
     offered.iter().filter_map(|value| number(value)).min_by_key(|value| value.abs_diff(wanted)).unwrap_or(wanted)
 }
 
-fn arguments(settings: &Settings, options: &str) -> (Vec<String>, u32) {
+fn arguments(settings: &Settings, options: &str, first: usize) -> (Vec<String>, u32) {
     let mut args = vec!["-d".to_string(), settings.scanner.clone()];
     let mut choose = |name: &str, value: String| args.extend([name.to_string(), value]);
     let sources = values(options, "--source");
@@ -80,16 +80,17 @@ fn arguments(settings: &Settings, options: &str) -> (Vec<String>, u32) {
         choose("--resolution", dpi.to_string());
     }
     if let Some((width, height)) = settings.paper.size().filter(|_| !values(options, "-x").is_empty()) {
-        choose("-x", width.to_string());
+        // A feeder can pull small paper in at any side, so it looks at the whole width.
+        if !settings.feeder {
+            choose("-x", width.to_string());
+        }
         choose("-y", height.to_string());
     }
     // JPEG has no black and white.
     let ending = if settings.colour == Mode::Black { "png" } else { "jpg" };
     choose("--format", if ending == "png" { "png" } else { "jpeg" }.into());
     args.push(format!("--batch=page-%04d.{ending}"));
-    if !settings.feeder {
-        args.push("--batch-count=1".into());
-    }
+    args.push(if settings.feeder { format!("--batch-start={first}") } else { "--batch-count=1".into() });
     (args, dpi)
 }
 
@@ -98,8 +99,19 @@ pub fn scan(settings: &Settings, stop: &Stop, pages: &mut Pages) -> Result<(), S
     if options.is_empty() {
         return Err("The scanner does not answer. Is it on?".into());
     }
-    let (args, dpi) = arguments(settings, &options);
-    pages.dpi = dpi;
+    loop {
+        let (args, dpi) = arguments(settings, &options, pages.seen.len() + 1);
+        pages.dpi = dpi;
+        // When a page was ended early, another one may be waiting in the feeder.
+        if !run(args, stop, pages)? || stop.asked() {
+            return Ok(());
+        }
+        pages.look(true);
+    }
+}
+
+/// Returns whether it was stopped at the end of the paper.
+fn run(args: Vec<String>, stop: &Stop, pages: &mut Pages) -> Result<bool, String> {
     let mut work = Command::new("scanimage")
         .args(args)
         .current_dir(pages.folder)
@@ -109,21 +121,21 @@ pub fn scan(settings: &Settings, stop: &Stop, pages: &mut Pages) -> Result<(), S
         .stderr(Stdio::piped())
         .spawn()
         .map_err(missing)?;
-    let mut asked = false;
+    let mut stopped = false;
     let end = loop {
         if let Some(end) = work.try_wait().map_err(missing)? {
             break end;
         }
-        if stop.asked() && !asked {
-            asked = true;
+        if !stopped && pages.should_stop(stop) {
+            stopped = true;
             // An interrupt lets scanimage tell the scanner to let go of the paper.
             let _ = Command::new("kill").args(["-INT", &work.id().to_string()]).status();
         }
         pages.look(false);
         sleep(Duration::from_millis(200));
     };
-    if end.success() {
-        return Ok(());
+    if stopped || end.success() {
+        return Ok(stopped);
     }
     let mut said = String::new();
     let _ = work.stderr.take().map(|mut errors| errors.read_to_string(&mut said));
@@ -157,12 +169,12 @@ mod tests {
 
     #[test]
     fn settings_become_the_words_of_the_scanner() {
-        let (args, dpi) = arguments(&settings(true, false, Mode::Grey, 200, Paper::A4), OPTIONS);
-        assert_eq!(args.join(" "), "-d x:1 --source ADF --mode Gray --resolution 150 -x 210 -y 297 --format jpeg --batch=page-%04d.jpg");
+        let (args, dpi) = arguments(&settings(true, false, Mode::Grey, 200, Paper::A4), OPTIONS, 3);
+        assert_eq!(args.join(" "), "-d x:1 --source ADF --mode Gray --resolution 150 -y 297 --format jpeg --batch=page-%04d.jpg --batch-start=3");
         assert_eq!(dpi, 150);
-        let (args, _) = arguments(&settings(false, false, Mode::Black, 300, Paper::Fit), OPTIONS);
+        let (args, _) = arguments(&settings(false, false, Mode::Black, 300, Paper::Fit), OPTIONS, 1);
         assert_eq!(args.join(" "), "-d x:1 --source Flatbed --mode Lineart --resolution 300 --format png --batch=page-%04d.png --batch-count=1");
-        assert!(arguments(&settings(true, true, Mode::Colour, 300, Paper::Fit), OPTIONS).0.contains(&"ADF Duplex".to_string()));
+        assert!(arguments(&settings(true, true, Mode::Colour, 300, Paper::Fit), OPTIONS, 1).0.contains(&"ADF Duplex".to_string()));
     }
 
     #[test]

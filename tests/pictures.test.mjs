@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findPaper, turned, UNCHANGED } from "../src/pictures.ts";
+import { findPaper, paperEnded, rowsHere, turned, UNCHANGED } from "../src/pictures.ts";
 
 /** A scan as it comes from a feeder: dark, with bright parts given as [left, top, right, bottom]. */
 function scan(width, height, bright, around = 34, paper = 245) {
@@ -41,4 +41,29 @@ test("four turns bring the cut back", () => {
   assert.deepEqual(turned(edit), { turn: 90, cut: { left: 0.75, top: 0.5, right: 1, bottom: 1 } });
   assert.deepEqual(turned(turned(turned(turned(edit)))), edit);
   assert.deepEqual(turned(UNCHANGED).cut, UNCHANGED.cut);
+});
+
+/** A page of which only some rows have come. */
+function partial(width, height, bright, rows) {
+  const pixels = scan(width, height, bright);
+  for (let at = rows * width * 4; at < pixels.length; at += 1) if (at % 4 !== 3) pixels[at] = 128;
+  return pixels;
+}
+
+test("the rows that have come are counted", () => {
+  assert.equal(rowsHere(partial(200, 300, [[110, 0, 200, 150]], 180), 200, 300), 180);
+  const begun = partial(200, 300, [], 181);
+  begun.fill(128, 180 * 200 * 4 + 90 * 4, 181 * 200 * 4);
+  assert.equal(rowsHere(begun, 200, 300), 180, "a row that has only begun does not count");
+  assert.equal(rowsHere(partial(200, 300, [], 0), 200, 300), 0);
+  assert.equal(rowsHere(scan(200, 300, [[110, 0, 200, 150]]), 200, 300), 300);
+});
+
+test("the paper ends only after enough dark has come behind it", () => {
+  const ended = (bright, rows) => paperEnded(scan(200, 300, bright), 200, rows, 20);
+  assert.equal(ended([[110, 0, 200, 150]], 165), false);
+  assert.equal(ended([[110, 0, 200, 150]], 170), true);
+  assert.equal(ended([[110, 0, 200, 150], [40, 0, 41, 300]], 170), true, "a thin streak is not paper");
+  assert.equal(ended([], 200), false, "the paper has not come yet");
+  assert.equal(ended([[0, 0, 200, 300]], 300), false);
 });

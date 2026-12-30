@@ -255,6 +255,12 @@ pub fn stop_scan(stop: State<Stop>) {
     stop.set(true);
 }
 
+/// The window saw the end of the paper on this page, so its rest need not be scanned.
+#[tauri::command]
+pub fn end_page(stop: State<Stop>, page: PathBuf) {
+    stop.end(Some(page));
+}
+
 #[tauri::command(async)]
 pub fn clear_scans(current: State<Current>) -> Result<(), String> {
     match fs::remove_dir_all(scans(&current)?) {

@@ -12,10 +12,12 @@ interface Props<T extends { id: string }> {
   onOpen?: (page: T) => void;
   /** Whether the last page can be taken out too. */
   canBeEmpty?: boolean;
+  /** Shown after the last page. */
+  children?: ReactNode;
 }
 
 /** Pages side by side, to put in order, turn and take out. */
-export function Sheets<T extends { id: string }>({ pages, show, onChange, onTurn, onOpen, canBeEmpty }: Props<T>) {
+export function Sheets<T extends { id: string }>({ pages, show, onChange, onTurn, onOpen, canBeEmpty, children }: Props<T>) {
   const arrange = (id: string, target: string, after: boolean) =>
     onChange(rearranged(pages.map((page) => page.id), [id], target, after).map((name) => pages.find((page) => page.id === name)!));
   return (
@@ -43,6 +45,7 @@ export function Sheets<T extends { id: string }>({ pages, show, onChange, onTurn
           </li>
         );
       })}
+      {children}
     </ol>
   );
 }
