@@ -29,3 +29,9 @@ export function watchMaximized(onChange: (maximized: boolean) => void): () => vo
     void listening.then((stop) => stop());
   };
 }
+
+export async function toggleFullScreen(): Promise<void> {
+  if (!isTauri()) return;
+  const current = getCurrentWindow();
+  await current.setFullscreen(!(await current.isFullscreen()));
+}

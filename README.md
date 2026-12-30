@@ -30,11 +30,32 @@ assets/
   umbra.svg                  the icon's source
 src/                         the interface
   main.tsx                   starts it
-  App.tsx                    the window's contents
+  App.tsx                    what is open and selected, and every action
+  Welcome.tsx                choosing the library folder
+  TopBar.tsx                 back, place, search and the window buttons
+  Sidebar.tsx                Inbox, Important, folders and tags
+  Files.tsx                  the files as a list or a grid
+  Details.tsx                tags, dates and facts of what is selected
+  Viewer.tsx                 PDFs, pictures, Word documents and text
+  Trash.tsx                  what was deleted
+  Dialogs.tsx                names, tags, moving and confirming
+  Menu.tsx                   right-click menus
+  Thumbnail.tsx              small pictures of files
+  FileIcon.tsx               icons of folders and files
+  Fold.tsx                   folders rolling open and closed
   WindowControls.tsx         minimize, maximize and close on Windows
   windowChrome.ts            what those buttons do
+  drag.ts                    dragging files and folders
+  arrange.ts                 neighbours making room during a drag
+  motion.ts                  whether movement is wanted
+  library.ts                 sorting, filtering, names and dates
+  pdf.ts                     reading and drawing PDFs
+  api.ts                     the commands of the Rust side
   globals.d.ts               types for values the build puts in
-  index.css                  colours and layout
+  index.css                  colours, side bar and top bar
+  files.css                  lists, grids, tags and dragging
+  viewer.css                 details and viewer
+  overlays.css               menus, dialogs and messages
 src-tauri/                   the Rust side
   Cargo.toml, Cargo.lock     Rust dependencies
   build.rs                   Tauri's build step

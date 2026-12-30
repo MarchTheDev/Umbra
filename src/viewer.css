@@ -1,0 +1,43 @@
+/* Details beside the files */
+.details { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 20px 18px; overflow: hidden auto; border-left: 1px solid var(--line); background: var(--panel); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.details > * { flex: none; }
+.details.is-empty { justify-content: center; color: var(--muted); text-align: center; }
+.details h2 { font-size: 16px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; user-select: text; }
+.details h3 { margin-bottom: 7px; color: var(--muted); font-size: 12.5px; font-weight: 650; }
+.details-picture { display: block; border-radius: 10px; }
+.details-picture .thumbnail { height: 176px; border-radius: 10px; }
+.details-picture .thumbnail img { object-fit: contain; }
+.details-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin-top: -4px; font-size: 13px; }
+.details-facts dt, p.details-facts { color: var(--muted); }
+.details-facts dd { overflow-wrap: anywhere; }
+.important-button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 38px; border: 1px solid var(--line); border-radius: var(--radius); font-weight: 650; transition: background-color 0.15s, border-color 0.15s; }
+.important-button:hover { background: var(--hover); }
+.important-button[aria-pressed="true"] { border-color: transparent; color: var(--sun-text); background: var(--sun-soft); }
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-list .tag { height: 26px; }
+.tag-picker { margin-top: 8px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.tag-picker input { width: 100%; height: 36px; padding: 0 11px; border: 0; border-bottom: 1px solid var(--line); outline: 0; background: none; }
+.tag-picker > div { max-height: 176px; padding: 4px; overflow: auto; }
+.tag-picker button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 4px 8px; border-radius: 6px; }
+.tag-picker button:hover, .tag-picker button:focus-visible { background: var(--hover); }
+.tag-picker p { padding: 6px 8px; color: var(--muted); font-size: 13px; }
+.expiry-field { display: flex; gap: 4px; }
+.expiry-field input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--ground); }
+.expiry-field + p { margin-top: 6px; color: var(--muted); font-size: 13px; }
+.expiry-field + p.problem { color: var(--danger); }
+.details-buttons { display: grid; gap: 8px; margin-top: auto; padding-top: 8px; }
+
+/* Viewer */
+.viewer { display: flex; flex-direction: column; min-width: 0; min-height: 0; animation: open 0.22s var(--ease); }
+@keyframes open { from { opacity: 0; transform: scale(0.985); } }
+.viewer-bar { display: flex; flex: 0 0 52px; align-items: center; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.viewer-bar h1 { flex: 1; overflow: hidden; padding: 0 8px; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.zoom { display: flex; align-items: center; margin-right: 6px; }
+.zoom-value { min-width: 50px; height: 30px; border-radius: 6px; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; }
+.zoom-value:hover { background: var(--hover); }
+.viewer-stage { display: flex; flex: 1; flex-direction: column; align-items: safe center; gap: 16px; min-height: 0; padding: 24px; overflow: auto; background: color-mix(in srgb, var(--line) 55%, var(--ground)); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent) transparent; }
+.viewer-stage.is-picture { justify-content: safe center; }
+.viewer-stage.is-picture img { flex: none; object-fit: contain; }
+.page { flex: none; border-radius: 2px; background: #fff; box-shadow: 0 1px 8px #0000002e; }
+.text { flex: none; width: 100%; max-width: 860px; min-height: 100%; margin: 0; padding: 28px 32px; border-radius: 6px; background: var(--panel); box-shadow: 0 1px 8px #0000001f; font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; }
+.word { user-select: text; }
