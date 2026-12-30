@@ -129,17 +129,20 @@ fn open(name: &HSTRING, feeder: bool) -> Result<Device> {
     unsafe {
         let manager: IWiaDevMgr2 = CoCreateInstance(&WiaDevMgr2, None, CLSCTX_LOCAL_SERVER)?;
         let devices = manager.EnumDeviceInfo(WIA_DEVINFO_ENUM_LOCAL as i32)?;
-        let mut same = Vec::new();
+        let (mut all, mut same) = (Vec::new(), Vec::new());
         loop {
             let (mut found, mut count) = (None, 0);
             devices.Next(1, &mut found, &mut count)?;
             let Some(device) = found.filter(|_| count > 0).map(Item) else { break };
+            let id = device.text(WIA_DIP_DEV_ID)?;
             if device.text(WIA_DIP_DEV_NAME).is_ok_and(|other| other[..] == name[..]) {
-                same.push(device.text(WIA_DIP_DEV_ID)?);
+                same.push(id.clone());
             }
+            all.push(id);
         }
-        // Two scanners with one name can't be told apart here.
-        let [id] = same.as_slice() else { return Err(E_FAIL.into()) };
+        // Two scanners with one name can't be told apart here. The only one there is needs no name, which can differ
+        // between the two services.
+        let (([id], _) | (_, [id])) = (same.as_slice(), all.as_slice()) else { return Err(E_FAIL.into()) };
         let root = manager.CreateDevice(0, id)?;
         let wanted = if feeder { WIA_CATEGORY_FEEDER } else { WIA_CATEGORY_FLATBED };
         let parts = root.EnumChildItems(None)?;
