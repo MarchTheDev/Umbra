@@ -1,0 +1,148 @@
+//! What the window can ask for. Every command answers with the library as it is afterwards.
+
+use crate::{files, library::{Change, Library, Snapshot}, trash};
+use std::{fs, path::{Path, PathBuf}, sync::{Mutex, MutexGuard, PoisonError}};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+/// The folder of the open library. Held for as long as a command works, so two never change files at once.
+#[derive(Default)]
+pub struct Current(Mutex<Option<PathBuf>>);
+
+type Answer = Result<Snapshot, String>;
+
+impl Current {
+    fn lock(&self) -> MutexGuard<'_, Option<PathBuf>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn change(&self, act: impl FnOnce(&mut Library) -> Result<(), String>) -> Answer {
+        let root = self.lock();
+        let mut library = Library::open(root.as_deref().ok_or("No library is open.")?)?;
+        act(&mut library)?;
+        library.snapshot()
+    }
+
+    fn locate(&self, place: &str) -> Result<PathBuf, String> {
+        files::locate(self.lock().as_deref().ok_or("No library is open.")?, place)
+    }
+}
+
+/// The file that remembers which folder is the library.
+fn remembered(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_config_dir().map(|folder| folder.join("library.txt")).map_err(files::message)
+}
+
+fn open(app: &AppHandle, current: &Current, root: &Path) -> Answer {
+    let snapshot = Library::open(root)?.snapshot()?;
+    trash::clear_old(root);
+    // The viewer reads files through the web view, which may only see the library.
+    app.asset_protocol_scope().allow_directory(root, true).map_err(files::message)?;
+    let note = remembered(app)?;
+    fs::create_dir_all(note.parent().unwrap_or(&note)).map_err(files::message)?;
+    files::write_whole(&note, &root.to_string_lossy()).map_err(files::message)?;
+    *current.lock() = Some(root.into());
+    Ok(snapshot)
+}
+
+/// Opens the library of last time. Nothing when there is none yet.
+#[tauri::command(async)]
+pub fn reopen_library(app: AppHandle, current: State<Current>) -> Result<Option<Snapshot>, String> {
+    let Ok(root) = fs::read_to_string(remembered(&app)?) else { return Ok(None) };
+    open(&app, &current, Path::new(root.trim_end_matches(['\r', '\n']))).map(Some)
+}
+
+/// Nothing when the person closes the window without choosing.
+#[tauri::command(async)]
+pub fn choose_library(app: AppHandle, current: State<Current>) -> Result<Option<Snapshot>, String> {
+    let Some(folder) = app.dialog().file().set_title("Choose the library folder").blocking_pick_folder() else { return Ok(None) };
+    open(&app, &current, &folder.into_path().map_err(files::message)?).map(Some)
+}
+
+/// Makes a library called Umbra in Documents, or opens the one that is there.
+#[tauri::command(async)]
+pub fn create_library(app: AppHandle, current: State<Current>) -> Answer {
+    let root = app.path().document_dir().or_else(|_| app.path().home_dir()).map_err(files::message)?.join("Umbra");
+    fs::create_dir_all(&root).map_err(files::message)?;
+    open(&app, &current, &root)
+}
+
+#[tauri::command(async)]
+pub fn refresh(current: State<Current>) -> Answer {
+    current.change(|_| Ok(()))
+}
+
+#[tauri::command(async)]
+pub fn choose_files(app: AppHandle, current: State<Current>, folder: String) -> Result<Option<Snapshot>, String> {
+    let Some(chosen) = app.dialog().file().set_title("Add files").blocking_pick_files() else { return Ok(None) };
+    let paths: Vec<PathBuf> = chosen.into_iter().filter_map(|file| file.into_path().ok()).collect();
+    current.change(|library| library.add(&paths, &folder)).map(Some)
+}
+
+#[tauri::command(async)]
+pub fn add_files(current: State<Current>, paths: Vec<PathBuf>, folder: String) -> Answer {
+    current.change(|library| library.add(&paths, &folder))
+}
+
+#[tauri::command(async)]
+pub fn create_folder(current: State<Current>, folder: String, name: String) -> Answer {
+    current.change(|library| library.create_folder(&folder, &name))
+}
+
+#[tauri::command(async)]
+pub fn rename(current: State<Current>, place: String, name: String) -> Answer {
+    current.change(|library| library.rename(&place, &name))
+}
+
+#[tauri::command(async)]
+pub fn move_to(current: State<Current>, places: Vec<String>, folder: String) -> Answer {
+    current.change(|library| library.move_to(&places, &folder))
+}
+
+#[tauri::command(async)]
+pub fn arrange(current: State<Current>, folder: String, names: Vec<String>) -> Answer {
+    current.change(|library| library.arrange(&folder, names))
+}
+
+#[tauri::command(async)]
+pub fn mark_files(current: State<Current>, places: Vec<String>, change: Change) -> Answer {
+    current.change(|library| library.mark(&places, &change))
+}
+
+#[tauri::command(async)]
+pub fn save_tag(current: State<Current>, old: Option<String>, name: String, colour: String) -> Answer {
+    current.change(|library| library.save_tag(old.as_deref(), &name, &colour))
+}
+
+#[tauri::command(async)]
+pub fn delete_tag(current: State<Current>, name: String) -> Answer {
+    current.change(|library| library.delete_tag(&name))
+}
+
+#[tauri::command(async)]
+pub fn delete(current: State<Current>, places: Vec<String>) -> Answer {
+    current.change(|library| library.delete(&places))
+}
+
+#[tauri::command(async)]
+pub fn restore(current: State<Current>, ids: Vec<String>) -> Answer {
+    current.change(|library| library.restore(&ids))
+}
+
+#[tauri::command(async)]
+pub fn delete_forever(current: State<Current>, ids: Vec<String>) -> Answer {
+    current.change(|library| library.delete_forever(&ids))
+}
+
+/// Opens a file in the program the system uses for it.
+#[tauri::command(async)]
+pub fn open_outside(app: AppHandle, current: State<Current>, place: String) -> Result<(), String> {
+    let path = current.locate(&place)?;
+    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(files::message)
+}
+
+#[tauri::command(async)]
+pub fn show_in_folder(current: State<Current>, place: String) -> Result<(), String> {
+    tauri_plugin_opener::reveal_item_in_dir(current.locate(&place)?).map_err(files::message)
+}

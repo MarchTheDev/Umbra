@@ -42,6 +42,11 @@ src-tauri/                   the Rust side
   capabilities/default.json  what the window may do
   icons/                     icons made from assets/umbra.svg
   src/main.rs                opens the window
+  src/commands.rs            what the window can ask for
+  src/library.rs             a library and its changes, with their tests
+  src/files.rs               listing, copying and naming files
+  src/marks.rs               tags, stars, dates and order
+  src/trash.rs               deleting and putting back
 packaging/
   version.mjs                copies VERSION to the files that repeat it
   release-notes.md           the text on a new draft release
