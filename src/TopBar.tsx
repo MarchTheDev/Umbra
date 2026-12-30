@@ -4,7 +4,7 @@ import { nameOf, type View } from "./library";
 import { WindowControls } from "./WindowControls";
 import { toggleFullScreen } from "./windowChrome";
 
-export const TITLES = { all: "All files", important: "Important", expiring: "Expiring", trash: "Trash" };
+export const TITLES = { all: "All files", important: "Important", expiring: "Expiring", trash: "Trash", settings: "Settings" };
 
 interface Props {
   view: View;

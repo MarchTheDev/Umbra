@@ -2,9 +2,10 @@
 @import "./files.css";
 @import "./viewer.css";
 @import "./overlays.css";
+@import "./settings.css";
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   /* The side bar lies in shadow, whatever the theme. */
   --shade: #1c2233;
   --shade-raised: #2b344b;
@@ -37,26 +38,25 @@
   background: var(--ground);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --shade: #10141f;
-    --shade-raised: #232b3f;
-    --ground: #181d2a;
-    --panel: #1f2535;
-    --line: #313a50;
-    --hover: #283045;
-    --text: #e8ebf3;
-    --muted: #a0abc1;
-    --chosen: #2d3a5c;
-    --focus: #8fabf0;
-    --sun-text: #f5c06c;
-    --sun-soft: #40361f;
-    --danger: #f3888b;
-    --danger-soft: #472b33;
-    --folder-back: #6980b3;
-    --folder-front: #8da2d0;
-    --shadow: 0 12px 38px #0000008c, 0 1px 4px #00000059;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --shade: #10141f;
+  --shade-raised: #232b3f;
+  --ground: #181d2a;
+  --panel: #1f2535;
+  --line: #313a50;
+  --hover: #283045;
+  --text: #e8ebf3;
+  --muted: #a0abc1;
+  --chosen: #2d3a5c;
+  --focus: #8fabf0;
+  --sun-text: #f5c06c;
+  --sun-soft: #40361f;
+  --danger: #f3888b;
+  --danger-soft: #472b33;
+  --folder-back: #6980b3;
+  --folder-front: #8da2d0;
+  --shadow: 0 12px 38px #0000008c, 0 1px 4px #00000059;
 }
 
 * { box-sizing: border-box; }
@@ -120,7 +120,11 @@ button.sidebar-heading-name:hover, .sidebar-heading-name[aria-current] { color: 
 .folder-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
 .folder-toggle:disabled { opacity: 0; }
 .folder-name { display: flex; flex: 1; align-items: center; gap: 9px; min-width: 0; height: 100%; padding-right: 10px; border-radius: var(--radius); }
-.library-button { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 10px; border-radius: var(--radius); color: var(--shade-text); font-weight: 600; }
+.sidebar-foot { display: flex; gap: 2px; }
+.library-button { display: flex; flex: 1; align-items: center; justify-content: space-between; min-width: 0; height: 38px; padding: 0 10px; border-radius: var(--radius); color: var(--shade-text); font-weight: 600; }
+.settings-button { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: var(--radius); color: var(--shade-muted); transition: background-color 0.15s, color 0.15s; }
+.settings-button:hover { color: #fff; background: #ffffff12; }
+.settings-button[aria-current] { color: var(--sun); background: var(--shade-raised); }
 .library-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-button > svg { flex: none; color: var(--shade-muted); }
 

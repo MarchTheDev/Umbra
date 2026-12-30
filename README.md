@@ -42,6 +42,8 @@ scanned, are cropped to the paper and saved as one PDF, or as pictures.
 **Undo:** `Ctrl + Z` takes back what you did last, again and again. Deleted files,
 and the version before an edit, wait in the trash for 30 days.
 
+**Settings:** Light, dark or the theme of your system, and how large everything is.
+
 ## Install
 
 | System | File |
@@ -109,6 +111,7 @@ src/                         the interface
   Sheets.tsx                 pages to turn, take out and put in order
   Scan.tsx                   scanning pages and saving them
   Trash.tsx                  what was deleted
+  Settings.tsx               theme, size and library folder
   Dialogs.tsx                names, tags, moving and confirming
   Menu.tsx                   menus
   Select.tsx                 a choice that opens as a menu
@@ -119,6 +122,7 @@ src/                         the interface
   windowChrome.ts            what those buttons do
   drag.ts                    dragging files and folders
   arrange.ts                 neighbours making room during a drag
+  look.ts                    the chosen theme and size
   motion.ts                  whether movement is wanted
   library.ts                 sorting, filtering, names and dates
   pdf.ts                     reading and drawing PDFs
@@ -132,6 +136,7 @@ src/                         the interface
   files.css                  lists, grids, tags and dragging
   viewer.css                 details and viewer
   overlays.css               menus, dialogs and messages
+  settings.css               settings
 src-tauri/                   the Rust side
   Cargo.toml, Cargo.lock     Rust dependencies
   build.rs                   Tauri's build step

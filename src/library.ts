@@ -7,7 +7,7 @@ const WARN_DAYS = 60;
 export type View =
   | { kind: "folder"; path: string }
   | { kind: "tags"; tags: string[] }
-  | { kind: "all" | "important" | "expiring" | "trash" };
+  | { kind: "all" | "important" | "expiring" | "trash" | "settings" };
 export type Sort = "mine" | "name" | "newest" | "largest";
 export type Kind = "folder" | "image" | "pdf" | "word" | "sheet" | "text" | "other";
 
@@ -86,6 +86,7 @@ export function shownIn({ entries, files, order }: Pick<Snapshot, "entries" | "f
     case "all":
       return sorted(only(() => true), sort);
     case "trash":
+    case "settings":
       return [];
   }
 }

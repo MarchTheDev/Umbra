@@ -9,9 +9,11 @@ import { beginDrag, lightFolder } from "./drag";
 import { canEdit, Editor } from "./Editor";
 import { Files, titleOf, type Layout } from "./Files";
 import { counted, INBOX, isInside, kindOf, movedPlace, movesByDate, parentOf, nameOf, rearranged, shownIn, type Sort, type View } from "./library";
+import { pixelsPerUnit } from "./look";
 import { Menu, type MenuItem, type OpenMenu } from "./Menu";
 import { Scan, type NewFile } from "./Scan";
 import { Neighbours } from "./Neighbours";
+import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { Trash } from "./Trash";
@@ -223,7 +225,7 @@ export function App() {
     if (!isOpen) return;
     const listening = getCurrentWebview().onDragDropEvent(({ payload }) => {
       const element = "position" in payload
-        ? document.elementFromPoint(payload.position.x / window.devicePixelRatio, payload.position.y / window.devicePixelRatio)?.closest<HTMLElement>("[data-drop-folder]") ?? document.querySelector<HTMLElement>(".files")
+        ? document.elementFromPoint(payload.position.x / pixelsPerUnit(), payload.position.y / pixelsPerUnit())?.closest<HTMLElement>("[data-drop-folder]") ?? document.querySelector<HTMLElement>(".files")
         : null;
       if (payload.type === "over" || payload.type === "enter") return lightFolder(element);
       lightFolder(null);
@@ -244,6 +246,8 @@ export function App() {
   const openEntry = open ? find(open) : undefined;
   const chosen = openEntry ? [openEntry] : selected.flatMap((place) => find(place) ?? []);
 
+  const showLibrary = () => outside(api.showInFolder(""));
+  const changeLibrary = () => void act(api.chooseLibrary(), () => go({ kind: "folder", path: INBOX }));
   const add = () => void act(api.chooseFiles(folder), (after) => setToast({ text: `Added ${counted(after.places.length, "file")} to ${folder ? nameOf(folder) : "Folders"}` }));
   const mark = (places: string[], change: Change) => void act(api.markFiles(places, change));
   const makeTag = async (places: string[], name: string) => {
@@ -417,7 +421,7 @@ export function App() {
         onNewTag={() => askTag()}
         onFolderMenu={(event, entry) => openMenu(event, entryMenu(entry, [entry.path]))}
         onTagMenu={(event, tag) => openMenu(event, [{ label: "Edit tag", icon: Pencil, act: () => askTag(tag) }, { label: "Delete tag", icon: Trash2, danger: true, act: () => askDeleteTag(tag) }])}
-        onLibraryMenu={(event) => openMenu(event, [{ label: "Show on disk", icon: Folder, act: () => outside(api.showInFolder("")) }, { label: "Use another folder", icon: FolderInput, act: () => void act(api.chooseLibrary(), () => go({ kind: "folder", path: INBOX })) }])}
+        onLibraryMenu={(event) => openMenu(event, [{ label: "Show on disk", icon: Folder, act: showLibrary }, { label: "Use another folder", icon: FolderInput, act: changeLibrary }])}
         onDrag={(event, entry) => drag(event, entry, false)}
       />
       <div className="main">
@@ -474,6 +478,8 @@ export function App() {
             </div>
           ) : view.kind === "trash" && !query ? (
             <Trash items={library.trash} onRestore={putBack} onDelete={askDeleteForever} />
+          ) : view.kind === "settings" && !query ? (
+            <Settings root={library.root} onShowLibrary={showLibrary} onChangeLibrary={changeLibrary} />
           ) : (
             <Files
               key={JSON.stringify(view)}
@@ -499,7 +505,7 @@ export function App() {
               onDrag={(event, entry) => drag(event, entry, true)}
             />
           )}
-          {!task && (view.kind !== "trash" || !!query) && (
+          {!task && (!["trash", "settings"].includes(view.kind) || !!query) && (
             <Details
               library={library}
               entries={chosen}

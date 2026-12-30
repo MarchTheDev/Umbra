@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, ChevronsUpDown, Files, Inbox, Plus, Star, Trash2, type LucideIcon } from "lucide-react";
+import { CalendarClock, ChevronRight, ChevronsUpDown, Files, Inbox, Plus, Settings, Star, Trash2, type LucideIcon } from "lucide-react";
 import { useState, type MouseEvent, type PointerEvent } from "react";
 import type { Entry, Snapshot } from "./api";
 import icon from "../assets/umbra.svg";
@@ -60,10 +60,13 @@ export function Sidebar(props: Props) {
         ))}
         {!Object.keys(library.tags).length && <p className="sidebar-hint">No tags yet.</p>}
       </div>
-      <button type="button" className="library-button" title={library.root} onClick={onLibraryMenu}>
-        <span>{library.root.split(/[\\/]/).filter(Boolean).pop()}</span>
-        <ChevronsUpDown size={15} aria-hidden="true" />
-      </button>
+      <div className="sidebar-foot">
+        <button type="button" className="library-button" title={library.root} onClick={onLibraryMenu}>
+          <span>{library.root.split(/[\\/]/).filter(Boolean).pop()}</span>
+          <ChevronsUpDown size={15} aria-hidden="true" />
+        </button>
+        <button type="button" className="settings-button" title="Settings" aria-label="Settings" aria-current={view.kind === "settings" ? "page" : undefined} onClick={() => onView({ kind: "settings" })}><Settings size={17} strokeWidth={1.8} /></button>
+      </div>
     </aside>
   );
 }
