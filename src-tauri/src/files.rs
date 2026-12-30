@@ -102,6 +102,13 @@ pub fn is_same(one: &Path, other: &Path) -> bool {
     matches!((one.canonicalize(), other.canonicalize()), (Ok(one), Ok(other)) if one == other)
 }
 
+/// Whether two files hold the same bytes.
+pub fn is_copy(one: &Path, other: &Path) -> bool {
+    let size = |path: &Path| fs::metadata(path).map(|details| details.len());
+    matches!((size(one), size(other)), (Ok(one), Ok(other)) if one == other)
+        && matches!((fs::read(one), fs::read(other)), (Ok(one), Ok(other)) if one == other)
+}
+
 /// The folder at a place, made again when it is gone.
 pub fn make_folders(root: &Path, place: &str) -> Result<PathBuf, String> {
     let mut path = root.to_path_buf();

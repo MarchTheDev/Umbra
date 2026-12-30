@@ -29,7 +29,7 @@ export function Trash({ items, onRestore, onDelete }: Props) {
                 <FileIcon entry={{ path: item.place, folder: item.folder }} size={22} />
                 <div>
                   <span className="file-label">{nameOf(item.place)}</span>
-                  <span className="file-detail">From {parentOf(item.place) || "Folders"}, deleted {dateText(item.deleted)}, {counted(left, "day")} left</span>
+                  <span className="file-detail">{item.older ? "Version before an edit, from" : "From"} {parentOf(item.place) || "Folders"}, {item.older ? "changed" : "deleted"} {dateText(item.deleted)}, {counted(left, "day")} left</span>
                 </div>
                 <button type="button" className="button" onClick={() => onRestore(item)}><RotateCcw size={15} aria-hidden="true" />Put back</button>
                 <button type="button" className="icon-button" title="Delete for good" aria-label={`Delete ${nameOf(item.place)} for good`} onClick={() => onDelete([item])}><Trash2 size={17} /></button>

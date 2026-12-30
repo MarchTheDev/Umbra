@@ -20,6 +20,8 @@ export interface Trashed {
   place: string;
   folder: boolean;
   deleted: number;
+  /** The version from before an edit. */
+  older: boolean;
 }
 
 /** How files are put into folders for their date. */

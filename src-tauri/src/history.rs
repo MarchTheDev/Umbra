@@ -74,7 +74,7 @@ pub fn take_back(root: &Path, known: &mut Organization, step: Step) -> Result<Op
             let path = files::locate(root, &place)?;
             // An empty folder is just gone. Anything else goes to the trash, as it may have been changed since.
             if !path.is_dir() || fs::remove_dir(&path).is_err() {
-                trash::put(root, known, &place)?;
+                trash::put(root, known, &place, false)?;
             }
             Ok(None)
         }

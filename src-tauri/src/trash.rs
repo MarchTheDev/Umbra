@@ -16,6 +16,9 @@ pub struct Trashed {
     /// Milliseconds since 1970.
     pub deleted: u64,
     pub marks: BTreeMap<String, Marks>,
+    /// The version from before an edit. The file itself was never deleted.
+    #[serde(default)]
+    pub older: bool,
 }
 
 fn home(root: &Path) -> PathBuf {
@@ -34,7 +37,7 @@ fn slot(root: &Path, id: &str) -> Result<PathBuf, String> {
 }
 
 /// Returns the id it has in the trash.
-pub fn put(root: &Path, known: &mut Organization, place: &str) -> Result<String, String> {
+pub fn put(root: &Path, known: &mut Organization, place: &str, older: bool) -> Result<String, String> {
     let path = files::locate(root, place)?;
     let deleted = now();
     let id = (0..).map(|count| format!("{deleted}-{count}")).find(|id| !home(root).join(id).exists()).unwrap_or_default();
@@ -45,6 +48,7 @@ pub fn put(root: &Path, known: &mut Organization, place: &str) -> Result<String,
         folder: path.is_dir(),
         deleted,
         marks: marks.map(|(path, marks)| (path.clone(), marks.clone())).collect(),
+        older,
     };
     store(root, &path, &origin)?;
     known.take(place);
@@ -77,6 +81,8 @@ pub fn list(root: &Path) -> Vec<Trashed> {
         .filter_map(|item| {
             let text = fs::read_to_string(item.path().join("origin.json")).ok()?;
             let origin: Trashed = serde_json::from_str(&text).ok()?;
+            // What was put back is gone from here, also when its note could not be cleared away.
+            item.path().join("content").join(files::name(&origin.place)).exists().then_some(())?;
             Some(Trashed { id: item.file_name().into_string().ok()?, ..origin })
         })
         .collect();
@@ -84,15 +90,22 @@ pub fn list(root: &Path) -> Vec<Trashed> {
     items
 }
 
+pub fn find(root: &Path, id: &str) -> Result<Trashed, String> {
+    list(root).into_iter().find(|item| item.id == id).ok_or("That is not in the trash any more.".into())
+}
+
+pub fn content(root: &Path, item: &Trashed) -> Result<PathBuf, String> {
+    Ok(slot(root, &item.id)?.join("content").join(files::name(&item.place)))
+}
+
 /// Puts a thing back where it was, making its folder again if that is gone. Returns its place now, and what the trash knew.
 pub fn take_back(root: &Path, known: &mut Organization, id: &str) -> Result<(String, Trashed), String> {
-    let item = list(root).into_iter().find(|item| item.id == id).ok_or("That is not in the trash any more.")?;
+    let item = find(root, id)?;
     let folder = files::parent(&item.place);
     let target = files::make_folders(root, folder)?;
     let old_name = files::name(&item.place);
     let name = files::free_name(&target, old_name, item.folder);
-    let slot = slot(root, id)?;
-    fs::rename(slot.join("content").join(old_name), target.join(&name)).map_err(files::message)?;
+    fs::rename(content(root, &item)?, target.join(&name)).map_err(files::message)?;
     let place = files::join(folder, &name);
     for (old, mut marks) in item.marks.clone() {
         // A tag deleted in the meantime stays deleted.
@@ -101,7 +114,7 @@ pub fn take_back(root: &Path, known: &mut Organization, id: &str) -> Result<(Str
             known.files.insert(files::moved(&old, &item.place, &place).unwrap_or(old), marks);
         }
     }
-    let _ = fs::remove_dir_all(slot);
+    let _ = fs::remove_dir_all(slot(root, id)?);
     Ok((place, item))
 }
 

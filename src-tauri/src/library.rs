@@ -228,7 +228,7 @@ impl Library {
         }
         let draft = self.draft(bytes)?;
         let marks = self.known.files.get(place).cloned();
-        let before = trash::put(&self.root, &mut self.known, place)?;
+        let before = trash::put(&self.root, &mut self.known, place, true)?;
         if let Err(error) = fs::rename(draft, &path) {
             trash::take_back(&self.root, &mut self.known, &before)?;
             return Err(format!("It could not be saved: {error}"));
@@ -332,7 +332,7 @@ impl Library {
     pub fn delete(&mut self, places: &[String]) -> Result<(), String> {
         self.each(places, |library, place| {
             library.movable(place)?;
-            let id = trash::put(&library.root, &mut library.known, place)?;
+            let id = trash::put(&library.root, &mut library.known, place, false)?;
             library.steps.push(Step::Trashed(id));
             Ok(None)
         })
@@ -340,8 +340,27 @@ impl Library {
 
     pub fn restore(&mut self, ids: &[String]) -> Result<(), String> {
         self.each(ids, |library, id| {
+            let item = trash::find(&library.root, id)?;
+            let mut marks = None;
+            if let Some(here) = files::locate(&library.root, &item.place).ok().filter(|here| here.is_file() && !item.folder) {
+                if files::is_copy(&here, &trash::content(&library.root, &item)?) {
+                    // The same file is there already. A second one would only be in the way.
+                    trash::delete_forever(&library.root, id)?;
+                    return Ok(Some(item.place));
+                }
+                if item.older {
+                    // An older version takes the place of the one there now, which goes to the trash instead.
+                    marks = library.known.files.get(&item.place).cloned();
+                    let now = trash::put(&library.root, &mut library.known, &item.place, true)?;
+                    library.steps.push(Step::Trashed(now));
+                }
+            }
             let (place, item) = trash::take_back(&library.root, &mut library.known, id)?;
             library.steps.push(Step::PutBack { item, place: place.clone() });
+            if let Some(mut marks) = marks {
+                marks.fingerprint = files::fingerprint(&library.root.join(&place)).unwrap_or_default();
+                library.known.files.insert(place.clone(), marks);
+            }
             Ok(Some(place))
         })
     }
@@ -517,8 +536,30 @@ mod tests {
         assert_eq!(trash.len(), 1);
         let mut library = space.open();
         library.restore(&[trash[0].id.clone()]).unwrap();
-        assert_eq!(library.places, ["House/a 2.txt"]);
-        assert_eq!(fs::read_to_string(space.root().join("House/a 2.txt")).unwrap(), "before");
+        assert_eq!(library.places, ["House/a.txt"]);
+        assert_eq!(fs::read_to_string(space.root().join("House/a.txt")).unwrap(), "before");
+        assert!(!space.has("House/a 2.txt"));
+        assert!(space.marks("House/a.txt").unwrap().important);
+        let trash = trash::list(&space.root());
+        assert!(trash.len() == 1 && trash[0].older);
+        let mut history = History::default();
+        history.remember("test", library.steps, library.known);
+        space.open().undo(history.last().unwrap()).unwrap();
+        assert_eq!(fs::read_to_string(space.root().join("House/a.txt")).unwrap(), "after");
+    }
+
+    #[test]
+    fn putting_back_never_makes_a_second_copy() {
+        let space = Temporary::new();
+        space.write("House/a.txt", "same");
+        space.open().delete(&list(&["House/a.txt"])).unwrap();
+        space.write("House/a.txt", "same");
+        let trash = trash::list(&space.root());
+        let mut library = space.open();
+        library.restore(&[trash[0].id.clone()]).unwrap();
+        assert_eq!(library.places, ["House/a.txt"]);
+        assert!(!space.has("House/a 2.txt"));
+        assert!(trash::list(&space.root()).is_empty());
     }
 
     /// Does something as the window would, and remembers it.
