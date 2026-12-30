@@ -14,6 +14,7 @@ import { Scan, type NewFile } from "./Scan";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { Trash } from "./Trash";
+import { useUndoKey } from "./undo";
 import { Viewer } from "./Viewer";
 import { Welcome } from "./Welcome";
 
@@ -26,7 +27,8 @@ interface Place {
 interface Toast {
   text: string;
   problem?: boolean;
-  undo?: () => void;
+  /** A button in the message. */
+  button?: { label: string; act: () => void };
 }
 
 const remembered = <T extends string>(key: string, otherwise: T) => (localStorage.getItem(key) as T | null) ?? otherwise;
@@ -55,22 +57,31 @@ export function App() {
   useEffect(() => localStorage.setItem("layout", layout), [layout]);
   useEffect(() => localStorage.setItem("sort", sort), [sort]);
 
+  /** Answers can come in another order than they were asked for. An old one must not hide what was done since. */
+  const latest = useRef(0);
+  const show = useCallback((after: Snapshot) => {
+    if (after.turn < latest.current) return;
+    latest.current = after.turn;
+    setLibrary(after);
+  }, []);
   /** Runs a command and shows the library it answers with. Gives the problem back when it failed. */
   const run = useCallback(async (command: Promise<Snapshot | null>, done?: (after: Snapshot) => void): Promise<string | void> => {
     try {
       let after = await command;
       if (!after) return;
-      const moves = movesByDate(after, after.places);
+      const moves = after.undone ? [] : movesByDate(after, after.places);
       if (moves.length) {
-        setLibrary(after);
+        show(after);
+        const { turn } = after;
         const { places, problems } = after;
         after = await api.fileAway(moves);
+        await api.joinActions(turn);
         // When all of them moved, each new place belongs to the old one in the same position.
         const now = after.places;
         const before = moves.map(([place]) => place);
         after = { ...after, places: places.map((place) => movedPlace(place, before, now)), problems: [...problems, ...after.problems] };
       }
-      setLibrary(after);
+      show(after);
       if (after.problems.length) setToast({ text: after.problems.join(" "), problem: true });
       else done?.(after);
       setFresh(after.places);
@@ -83,6 +94,22 @@ export function App() {
     const text = await run(command, done);
     if (text) setToast({ text, problem: true });
   }, [run]);
+  /** What was moved or renamed stays selected, and stays open. */
+  const follow = (before: string[], after: string[]) => {
+    const now = (place: string) => movedPlace(place, before, after);
+    setSelected((places) => places.map(now));
+    setTrail((trail) => ({
+      ...trail,
+      places: trail.places.map(({ view, open }) => ({ view: view.kind === "folder" ? { ...view, path: now(view.path) } : view, open: open && now(open) })),
+    }));
+  };
+  const undo = () =>
+    void act(api.undo(), ({ undone, moved }) => {
+      follow(moved.map(([from]) => from), moved.map(([, to]) => to));
+      setToast({ text: undone ? `Undone: ${undone}` : "There is nothing to undo" });
+    });
+  // While editing and scanning, the keys belong to what is on that screen.
+  useUndoKey(() => { if (library && !task) undo(); });
   const outside = (command: Promise<void>) => void command.catch((error: unknown) => setToast({ text: String(error), problem: true }));
 
   useEffect(() => {
@@ -220,16 +247,7 @@ export function App() {
   const mark = (places: string[], change: Change) => void act(api.markFiles(places, change));
   const makeTag = async (places: string[], name: string) => {
     const colour = COLOURS[Object.keys(library.tags).length % COLOURS.length];
-    await act(api.saveTag(null, name, colour), () => mark(places, { addTag: name }));
-  };
-  /** What was moved or renamed stays selected, and stays open. */
-  const follow = (before: string[], after: string[]) => {
-    const now = (place: string) => movedPlace(place, before, after);
-    setSelected((places) => places.map(now));
-    setTrail((trail) => ({
-      ...trail,
-      places: trail.places.map(({ view, open }) => ({ view: view.kind === "folder" ? { ...view, path: now(view.path) } : view, open: open && now(open) })),
-    }));
+    await act(api.saveTag(null, name, colour), ({ turn }) => void act(api.markFiles(places, { addTag: name }).then((after) => api.joinActions(turn).then(() => after))));
   };
   const move = (places: string[], target: string) =>
     run(api.moveTo(places, target), (after) => {
@@ -282,11 +300,13 @@ export function App() {
     });
   const saveScan = async (made: NewFile[], target: string, tags: string[]) => {
     const places: string[] = [];
+    const since = latest.current + 1;
     for (const { name, bytes } of made) {
       const text = await run(api.createFile(target, name, bytes), (after) => places.push(...after.places));
       if (text) return text;
     }
     for (const tag of tags) await act(api.markFiles(places, { addTag: tag }));
+    await api.joinActions(since);
     endTask();
     go({ kind: "folder", path: parentOf(places[0] ?? target) });
     setFresh(places);
@@ -310,7 +330,7 @@ export function App() {
     const label = places.length === 1 ? nameOf(places[0]) : counted(places.length, "item");
     return run(api.delete(places), (after) => {
       const gone = after.trash.filter((item) => !known.has(item.id)).map((item) => item.id);
-      setToast({ text: `Moved ${label} to the trash`, undo: () => void act(api.restore(gone)) });
+      setToast({ text: `Moved ${label} to the trash`, button: { label: "Undo", act: () => void act(api.restore(gone)) } });
     });
   };
   const askDelete = (places: string[]) => {
@@ -329,7 +349,7 @@ export function App() {
     const names = entries.map((entry) => nameOf(entry.path));
     const next = rearranged(names, places.map(nameOf), nameOf(target), after);
     // Shown at once: waiting for the disk would let the rows slide back first.
-    setLibrary({ ...library, order: { ...library.order, [folder]: next } });
+    setLibrary((now) => now && { ...now, order: { ...now.order, [folder]: next } });
     void act(api.arrange(folder, next));
   };
   const drag = (event: PointerEvent<HTMLElement>, entry: Entry, inList: boolean) => {
@@ -371,6 +391,15 @@ export function App() {
     setSelected(places);
     openMenu(event, entryMenu(entry, places));
   };
+
+  const putBack = (item: Trashed) =>
+    void act(api.restore([item.id]), ({ places: [place] }) => {
+      const showIt = () => {
+        go({ kind: "folder", path: parentOf(place) });
+        setSelected([place]);
+      };
+      setToast({ text: `Put ${nameOf(place)} back in ${nameOf(parentOf(place)) || "Folders"}`, button: { label: "Show", act: showIt } });
+    });
 
   const files = entries.filter((entry) => !entry.folder);
   const at = files.findIndex((entry) => entry.path === open);
@@ -440,7 +469,7 @@ export function App() {
               onClose={() => go(view)}
             />
           ) : view.kind === "trash" && !query ? (
-            <Trash items={library.trash} onRestore={(item) => void act(api.restore([item.id]), () => setToast({ text: `Put back ${nameOf(item.place)}` }))} onDelete={askDeleteForever} />
+            <Trash items={library.trash} onRestore={putBack} onDelete={askDeleteForever} />
           ) : (
             <Files
               key={JSON.stringify(view)}
@@ -487,7 +516,7 @@ export function App() {
         {toast && (
           <div key={toast.text} className={`toast${toast.problem ? " is-problem" : ""}`}>
             <span>{toast.text}</span>
-            {toast.undo && <button type="button" onClick={() => { toast.undo!(); setToast(null); }}>Undo</button>}
+            {toast.button && <button type="button" onClick={() => { setToast(null); toast.button!.act(); }}>{toast.button.label}</button>}
             <button type="button" aria-label="Close" onClick={() => setToast(null)}><X size={15} /></button>
           </div>
         )}

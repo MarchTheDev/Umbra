@@ -39,8 +39,8 @@ order, turn them or take them out. Several PDFs can be merged into one.
 **Scan:** Scan from the glass or the feeder. Pages are cropped to the paper and
 saved as one PDF, or as pictures.
 
-**Undo:** Deleted files, and the version before an edit, wait in the trash for 30
-days and can be put back.
+**Undo:** `Ctrl + Z` takes back what you did last, again and again. Deleted files,
+and the version before an edit, wait in the trash for 30 days.
 
 ## Install
 
@@ -124,6 +124,7 @@ src/                         the interface
   pdfPages.ts                writing PDFs
   pictures.ts                cropping, turning and finding the paper
   text.ts                    reading and writing text files
+  undo.ts                    Ctrl+Z and what is not saved yet
   api.ts                     the commands of the Rust side
   globals.d.ts               types for values the build puts in
   index.css                  colours, side bar and top bar
@@ -139,6 +140,7 @@ src-tauri/                   the Rust side
   src/main.rs                opens the window
   src/commands.rs            what the window can ask for
   src/library.rs             a library and its changes, with their tests
+  src/history.rs             what Ctrl+Z takes back
   src/files.rs               listing, copying and naming files
   src/marks.rs               tags, stars, dates and order
   src/trash.rs               deleting and putting back

@@ -38,28 +38,35 @@ pub fn put(root: &Path, known: &mut Organization, place: &str) -> Result<String,
     let path = files::locate(root, place)?;
     let deleted = now();
     let id = (0..).map(|count| format!("{deleted}-{count}")).find(|id| !home(root).join(id).exists()).unwrap_or_default();
-    let slot = slot(root, &id)?;
-    let content = slot.join("content");
-    fs::create_dir_all(&content).map_err(files::message)?;
     let marks = known.files.iter().filter(|(path, _)| files::moved(path, place, place).is_some());
     let origin = Trashed {
-        id: String::new(),
+        id: id.clone(),
         place: place.into(),
         folder: path.is_dir(),
         deleted,
         marks: marks.map(|(path, marks)| (path.clone(), marks.clone())).collect(),
     };
+    store(root, &path, &origin)?;
+    known.take(place);
+    Ok(id)
+}
+
+/// Moves something into the trash under the id it says.
+pub fn store(root: &Path, path: &Path, item: &Trashed) -> Result<(), String> {
+    let slot = slot(root, &item.id)?;
+    let content = slot.join("content");
+    let name = files::name(&item.place);
+    fs::create_dir_all(&content).map_err(files::message)?;
     // The note is written first, so what is in the trash always knows where it goes back to.
-    let text = serde_json::to_string_pretty(&origin).map_err(files::message)?;
-    let done = files::write_whole(&slot.join("origin.json"), &text).and_then(|()| fs::rename(&path, content.join(files::name(place))));
+    let text = serde_json::to_string_pretty(item).map_err(files::message)?;
+    let done = files::write_whole(&slot.join("origin.json"), &text).and_then(|()| fs::rename(path, content.join(name)));
     if let Err(error) = done {
         let _ = fs::remove_file(slot.join("origin.json"));
         let _ = fs::remove_dir(&content);
         let _ = fs::remove_dir(&slot);
-        return Err(format!("\"{}\" could not be deleted: {error}", files::name(place)));
+        return Err(format!("\"{}\" could not be deleted: {error}", name));
     }
-    known.take(place);
-    Ok(id)
+    Ok(())
 }
 
 pub fn list(root: &Path) -> Vec<Trashed> {
@@ -77,24 +84,17 @@ pub fn list(root: &Path) -> Vec<Trashed> {
     items
 }
 
-/// Puts a thing back where it was, making its folder again if that is gone. Returns its place now.
-pub fn take_back(root: &Path, known: &mut Organization, id: &str) -> Result<String, String> {
+/// Puts a thing back where it was, making its folder again if that is gone. Returns its place now, and what the trash knew.
+pub fn take_back(root: &Path, known: &mut Organization, id: &str) -> Result<(String, Trashed), String> {
     let item = list(root).into_iter().find(|item| item.id == id).ok_or("That is not in the trash any more.")?;
     let folder = files::parent(&item.place);
-    let mut path = root.to_path_buf();
-    for part in folder.split('/').filter(|part| !part.is_empty()) {
-        path.push(files::check_name(part)?);
-        if !path.exists() {
-            fs::create_dir(&path).map_err(files::message)?;
-        }
-    }
-    let target = files::locate_folder(root, folder)?;
+    let target = files::make_folders(root, folder)?;
     let old_name = files::name(&item.place);
     let name = files::free_name(&target, old_name, item.folder);
     let slot = slot(root, id)?;
     fs::rename(slot.join("content").join(old_name), target.join(&name)).map_err(files::message)?;
     let place = files::join(folder, &name);
-    for (old, mut marks) in item.marks {
+    for (old, mut marks) in item.marks.clone() {
         // A tag deleted in the meantime stays deleted.
         marks.tags.retain(|tag| known.tags.contains_key(tag));
         if !marks.is_empty() {
@@ -102,7 +102,7 @@ pub fn take_back(root: &Path, known: &mut Organization, id: &str) -> Result<Stri
         }
     }
     let _ = fs::remove_dir_all(slot);
-    Ok(place)
+    Ok((place, item))
 }
 
 pub fn delete_forever(root: &Path, id: &str) -> Result<(), String> {

@@ -7,6 +7,7 @@ import { endingOf, kindOf, nameOf } from "./library";
 import { drawPage, openPdf } from "./pdf";
 import { draw, encode, loadPicture, turned, UNCHANGED, type PictureEdit } from "./pictures";
 import { Sheets } from "./Sheets";
+import { Past, useUndoKey } from "./undo";
 import { LARGEST_TEXT, readText, writeText, type FileText } from "./text";
 
 /** Whether Umbra can change this file and save it as the same kind. */
@@ -119,6 +120,11 @@ function TextPart({ url, onChange, onFail }: PartProps) {
 function PicturePart({ url, png, onChange, onFail }: PartProps & { png: boolean }) {
   const [picture, setPicture] = useState<ImageBitmap | null>(null);
   const [edit, setEdit] = useState(UNCHANGED);
+  const past = useRef(new Past<PictureEdit>());
+  useUndoKey(() => {
+    const before = past.current.back();
+    if (before) show(before);
+  });
   useEffect(() => {
     let active = true;
     let loaded: ImageBitmap | null = null;
@@ -135,17 +141,21 @@ function PicturePart({ url, png, onChange, onFail }: PartProps & { png: boolean 
       loaded?.close();
     };
   }, []);
-  if (!picture) return <div className="viewer-stage" />;
-  const change = (next: PictureEdit) => {
+  const show = (next: PictureEdit) => {
     setEdit(next);
-    onChange(JSON.stringify(next) === JSON.stringify(UNCHANGED) ? null : () => encode(draw(picture, next), png ? "image/png" : "image/jpeg"));
+    onChange(JSON.stringify(next) === JSON.stringify(UNCHANGED) ? null : () => encode(draw(picture!, next), png ? "image/png" : "image/jpeg"));
   };
+  const change = (next: PictureEdit, group?: string) => {
+    past.current.keep(edit, group);
+    show(next);
+  };
+  if (!picture) return <div className="viewer-stage" />;
   return (
     <>
       <EditTools hint="Drag the edges to crop the picture.">
         <button type="button" className="button" onClick={() => change(turned(edit))}><RotateCw size={16} aria-hidden="true" />Turn</button>
       </EditTools>
-      <Cropper picture={picture} edit={edit} onChange={(cut) => change({ ...edit, cut })} />
+      <Cropper picture={picture} edit={edit} onChange={(cut) => change({ ...edit, cut }, "cut")} />
     </>
   );
 }
@@ -159,6 +169,11 @@ interface PdfSheet {
 function PdfPart({ url, onChange, onFail }: PartProps) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [pages, setPages] = useState<PdfSheet[]>([]);
+  const past = useRef(new Past<PdfSheet[]>());
+  useUndoKey(() => {
+    const before = past.current.back();
+    if (before) show(before);
+  });
   useEffect(() => {
     let active = true;
     const { document: opening, close } = openPdf(url);
@@ -176,6 +191,10 @@ function PdfPart({ url, onChange, onFail }: PartProps) {
     };
   }, []);
   const change = (next: PdfSheet[]) => {
+    past.current.keep(pages);
+    show(next);
+  };
+  const show = (next: PdfSheet[]) => {
     setPages(next);
     const same = next.length === pdf!.numPages && next.every((page, index) => page.from === index && !page.turn);
     onChange(same ? null : async () => {

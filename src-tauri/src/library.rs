@@ -2,6 +2,7 @@
 
 use crate::{
     files::{self, APP_FOLDER, Entry},
+    history::{self, Past, Step},
     marks::{Dated, Marks, Organization},
     trash::{self, Trashed},
 };
@@ -15,6 +16,8 @@ const COLOURS: [&str; 8] = ["slate", "red", "orange", "yellow", "green", "teal",
 /// Everything the window shows, sent after every change.
 #[derive(Serialize)]
 pub struct Snapshot {
+    /// Grows with every answer, so the window can tell an old one that comes late.
+    pub turn: u64,
     root: String,
     entries: Vec<Entry>,
     tags: BTreeMap<String, String>,
@@ -24,6 +27,10 @@ pub struct Snapshot {
     trash: Vec<Trashed>,
     /// Where the things just added, moved, renamed or put back are now.
     places: Vec<String>,
+    /// The old and new places of what Ctrl+Z moved.
+    moved: Vec<(String, String)>,
+    /// What Ctrl+Z took back.
+    pub undone: Option<&'static str>,
     /// What could not be done, when the rest was.
     problems: Vec<String>,
 }
@@ -41,8 +48,10 @@ pub struct Change {
 
 pub struct Library {
     root: PathBuf,
-    known: Organization,
+    pub known: Organization,
+    pub steps: Vec<Step>,
     places: Vec<String>,
+    moved: Vec<(String, String)>,
     problems: Vec<String>,
 }
 
@@ -55,7 +64,7 @@ impl Library {
         if !root.join(INBOX).exists() {
             fs::create_dir(root.join(INBOX)).map_err(files::message)?;
         }
-        Ok(Self { root: root.into(), known: Organization::load(root)?, places: Vec::new(), problems: Vec::new() })
+        Ok(Self { root: root.into(), known: Organization::load(root)?, steps: Vec::new(), places: Vec::new(), moved: Vec::new(), problems: Vec::new() })
     }
 
     pub fn snapshot(mut self) -> Result<Snapshot, String> {
@@ -64,6 +73,9 @@ impl Library {
             self.known.save(&self.root)?;
         }
         Ok(Snapshot {
+            turn: 0,
+            undone: None,
+            moved: self.moved,
             root: self.root.to_string_lossy().into_owned(),
             entries,
             trash: trash::list(&self.root),
@@ -87,9 +99,34 @@ impl Library {
         self.known.save(&self.root)
     }
 
+    /// Notes that something new is there, for taking it back.
+    fn made(&mut self, place: String) -> String {
+        self.steps.push(Step::Made(place.clone()));
+        place
+    }
+
+    /// Takes back what was done last, going on when a part of it fails.
+    pub fn undo(&mut self, past: Past) -> Result<(), String> {
+        for step in past.steps.into_iter().rev() {
+            match history::take_back(&self.root, &mut self.known, step) {
+                Ok(Some((from, to))) => {
+                    self.places.push(to.clone());
+                    self.moved.push((from, to));
+                }
+                Ok(None) => {}
+                Err(problem) => self.problems.push(problem),
+            }
+        }
+        self.known = past.before;
+        self.known.save(&self.root)
+    }
+
     pub fn add(&mut self, sources: &[PathBuf], folder: &str) -> Result<(), String> {
         let target = files::locate_folder(&self.root, folder)?;
-        self.each(sources, |_, source| files::copy_in(source, &target).map(|name| Some(files::join(folder, &name))))
+        self.each(sources, |library, source| {
+            let name = files::copy_in(source, &target)?;
+            Ok(Some(library.made(files::join(folder, &name))))
+        })
     }
 
     pub fn create_folder(&mut self, folder: &str, name: &str) -> Result<(), String> {
@@ -98,7 +135,8 @@ impl Library {
             std::io::ErrorKind::AlreadyExists => format!("There already is a \"{}\" here.", name.trim()),
             _ => files::message(error),
         })?;
-        self.places.push(files::join(folder, name.trim()));
+        let place = self.made(files::join(folder, name.trim()));
+        self.places.push(place);
         Ok(())
     }
 
@@ -107,13 +145,13 @@ impl Library {
         let name = files::check_name(name)?;
         let to = from.with_file_name(name);
         // Changing only capitals leads to the same file on Windows, and is allowed.
-        let same = matches!((from.canonicalize(), to.canonicalize()), (Ok(one), Ok(other)) if one == other);
-        if to != from && to.exists() && !same {
+        if to != from && to.exists() && !files::is_same(&from, &to) {
             return Err(format!("There already is a \"{name}\" here."));
         }
         fs::rename(from, to).map_err(files::message)?;
         let now = files::join(files::parent(place), name);
         self.known.follow(place, &now);
+        self.steps.push(Step::Moved { from: place.into(), to: now.clone() });
         self.places.push(now);
         self.known.save(&self.root)
     }
@@ -136,6 +174,7 @@ impl Library {
         fs::rename(from, target.join(&name)).map_err(files::message)?;
         let now = files::join(folder, &name);
         self.known.follow(place, &now);
+        self.steps.push(Step::Moved { from: place.into(), to: now.clone() });
         Ok(now)
     }
 
@@ -148,6 +187,7 @@ impl Library {
                 let path = library.root.join(&folder);
                 if !path.is_dir() {
                     fs::create_dir(&path).map_err(files::message)?;
+                    library.made(folder.clone());
                 }
             }
             let target = files::locate_folder(&library.root, &folder)?;
@@ -171,7 +211,8 @@ impl Library {
         let name = files::free_name(&target, files::check_name(name)?, false);
         let draft = self.draft(bytes)?;
         fs::rename(draft, target.join(&name)).map_err(files::message)?;
-        self.places.push(files::join(folder, &name));
+        let place = self.made(files::join(folder, &name));
+        self.places.push(place);
         Ok(())
     }
 
@@ -196,7 +237,9 @@ impl Library {
             marks.fingerprint = files::fingerprint(&path).unwrap_or_default();
             self.known.files.insert(place.into(), marks);
         }
-        self.places.push(place.into());
+        self.steps.push(Step::Trashed(before));
+        let place = self.made(place.into());
+        self.places.push(place);
         self.known.save(&self.root)
     }
 
@@ -289,12 +332,18 @@ impl Library {
     pub fn delete(&mut self, places: &[String]) -> Result<(), String> {
         self.each(places, |library, place| {
             library.movable(place)?;
-            trash::put(&library.root, &mut library.known, place).map(|_| None)
+            let id = trash::put(&library.root, &mut library.known, place)?;
+            library.steps.push(Step::Trashed(id));
+            Ok(None)
         })
     }
 
     pub fn restore(&mut self, ids: &[String]) -> Result<(), String> {
-        self.each(ids, |library, id| trash::take_back(&library.root, &mut library.known, id).map(Some))
+        self.each(ids, |library, id| {
+            let (place, item) = trash::take_back(&library.root, &mut library.known, id)?;
+            library.steps.push(Step::PutBack { item, place: place.clone() });
+            Ok(Some(place))
+        })
     }
 
     pub fn delete_forever(&mut self, ids: &[String]) -> Result<(), String> {
@@ -313,6 +362,7 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::History;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     /// A library in a temporary folder of its own, gone when the test ends.
@@ -469,6 +519,82 @@ mod tests {
         library.restore(&[trash[0].id.clone()]).unwrap();
         assert_eq!(library.places, ["House/a 2.txt"]);
         assert_eq!(fs::read_to_string(space.root().join("House/a 2.txt")).unwrap(), "before");
+    }
+
+    /// Does something as the window would, and remembers it.
+    fn does(space: &Temporary, history: &mut History, act: impl FnOnce(&mut Library) -> Result<(), String>) -> Vec<String> {
+        let mut library = space.open();
+        let before = library.known.clone();
+        act(&mut library).unwrap();
+        assert!(library.problems.is_empty(), "{:?}", library.problems);
+        history.turn += 1;
+        history.remember("test", library.steps, before);
+        library.places
+    }
+
+    fn everything(space: &Temporary) -> (Vec<String>, Organization) {
+        let library = space.open();
+        (files::list(&space.root()).unwrap().into_iter().map(|entry| entry.path).collect(), library.known)
+    }
+
+    type Act<'a> = dyn Fn(&mut Library) -> Result<(), String> + 'a;
+
+    #[test]
+    fn everything_can_be_taken_back_one_by_one() {
+        let space = Temporary::new();
+        let mut history = History::default();
+        space.write("House/a.txt", "first");
+        tagged(&space, "House/a.txt");
+        fs::write(space.0.join("b.txt"), "b").unwrap();
+        let mut states = vec![everything(&space)];
+        let steps: Vec<Box<Act>> = vec![
+            Box::new(|library| library.add(&[space.0.join("b.txt")], "House")),
+            Box::new(|library| library.create_folder("House", "Papers")),
+            Box::new(|library| library.arrange("House", list(&["b.txt", "a.txt"]))),
+            Box::new(|library| library.move_to(&list(&["House/a.txt", "House/b.txt"]), "House/Papers")),
+            Box::new(|library| library.rename("House/Papers", "Archive")),
+            Box::new(|library| library.file_away(&[("House/Archive/a.txt".into(), "2026/12 December".into())])),
+            Box::new(|library| library.set_dated("House", Some(Dated::Year))),
+            Box::new(|library| {
+                let place = "House/Archive/2026/12 December/a.txt";
+                let modified = files::modified(&fs::metadata(library.root.join(place)).unwrap());
+                library.replace(place, modified, b"second")
+            }),
+            Box::new(|library| library.delete(&list(&["House/Archive"]))),
+            Box::new(|library| {
+                let id = trash::list(&library.root).into_iter().find(|item| item.folder).unwrap().id;
+                library.restore(&[id])
+            }),
+            Box::new(|library| library.delete_tag("contract")),
+        ];
+        for step in &steps {
+            does(&space, &mut history, step);
+            states.push(everything(&space));
+        }
+        while let Some(past) = history.last() {
+            states.pop();
+            let mut library = space.open();
+            library.undo(past).unwrap();
+            assert!(library.problems.is_empty(), "{:?}", library.problems);
+            assert_eq!(&everything(&space), states.last().unwrap());
+        }
+        assert_eq!(states.len(), 1);
+        assert_eq!(fs::read_to_string(space.root().join("House/a.txt")).unwrap(), "first");
+    }
+
+    #[test]
+    fn joined_actions_are_taken_back_together() {
+        let space = Temporary::new();
+        let mut history = History::default();
+        does(&space, &mut history, |library| library.create("House", "one.txt", b"1"));
+        does(&space, &mut history, |library| library.create("House", "two.txt", b"2"));
+        does(&space, &mut history, |library| library.move_to(&list(&["House/two.txt"]), "Inbox"));
+        history.join(2);
+        space.open().undo(history.last().unwrap()).unwrap();
+        assert!(space.has("House/one.txt") && !space.has("House/two.txt") && !space.has("Inbox/two.txt"));
+        space.open().undo(history.last().unwrap()).unwrap();
+        assert!(!space.has("House/one.txt"));
+        assert!(history.last().is_none());
     }
 
     #[test]

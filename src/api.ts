@@ -26,6 +26,8 @@ export interface Trashed {
 export type Dated = "year" | "month";
 
 export interface Snapshot {
+  /** Grows with every answer. */
+  turn: number;
   root: string;
   entries: Entry[];
   tags: Record<string, string>;
@@ -34,6 +36,10 @@ export interface Snapshot {
   dated: Record<string, Dated>;
   trash: Trashed[];
   places: string[];
+  /** The old and new places of what Ctrl+Z moved. */
+  moved: [from: string, to: string][];
+  /** What Ctrl+Z took back. */
+  undone: string | null;
   problems: string[];
 }
 
@@ -64,6 +70,8 @@ export interface ScanSettings {
 export interface ScannedPage {
   path: string;
   dpi: number;
+  /** Bytes of a page that is still coming, and nothing for a whole one. */
+  coming: number | null;
 }
 
 /** Sends the bytes of a file as they are, and where it goes in a header, which only takes plain letters. */
@@ -92,11 +100,14 @@ export const api = {
   deleteForever: (ids: string[]) => invoke<Snapshot>("delete_forever", { ids }),
   fileAway: (moves: [place: string, inside: string][]) => invoke<Snapshot>("file_away", { moves }),
   setDated: (folder: string, by: Dated | null) => invoke<Snapshot>("set_dated", { folder, by }),
+  undo: () => invoke<Snapshot>("undo"),
+  joinActions: (since: number) => invoke<void>("join_actions", { since }),
   createFile: (folder: string, name: string, bytes: Uint8Array) => send("create_file", { folder, name }, bytes),
   replaceFile: ({ path, modified }: Entry, bytes: Uint8Array) => send("replace_file", { place: path, modified }, bytes),
   findScanners: () => invoke<Scanner[]>("find_scanners"),
   scan: (settings: ScanSettings, onPage: (page: ScannedPage) => void) => invoke<void>("scan", { settings, onPage: new Channel(onPage) }),
   stopScan: () => invoke<void>("stop_scan"),
+  endPage: (page: string) => invoke<void>("end_page", { page }),
   clearScans: () => invoke<void>("clear_scans"),
   openOutside: (place: string) => invoke<void>("open_outside", { place }),
   showInFolder: (place: string) => invoke<void>("show_in_folder", { place }),

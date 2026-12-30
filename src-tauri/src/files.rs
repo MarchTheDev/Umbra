@@ -97,6 +97,23 @@ pub fn locate_folder(root: &Path, place: &str) -> Result<PathBuf, String> {
     if path.is_dir() { Ok(path) } else { Err("That is not a folder.".into()) }
 }
 
+/// Whether two paths lead to the same thing, as names in other capitals do on Windows.
+pub fn is_same(one: &Path, other: &Path) -> bool {
+    matches!((one.canonicalize(), other.canonicalize()), (Ok(one), Ok(other)) if one == other)
+}
+
+/// The folder at a place, made again when it is gone.
+pub fn make_folders(root: &Path, place: &str) -> Result<PathBuf, String> {
+    let mut path = root.to_path_buf();
+    for part in place.split('/').filter(|part| !part.is_empty()) {
+        path.push(check_name(part)?);
+        if !path.exists() {
+            fs::create_dir(&path).map_err(message)?;
+        }
+    }
+    locate_folder(root, place)
+}
+
 /// Names that work on both Windows and Linux, so a library can be copied between them.
 pub fn check_name(name: &str) -> Result<&str, String> {
     let name = name.trim();

@@ -3,6 +3,7 @@
 
 mod commands;
 mod files;
+mod history;
 mod library;
 mod marks;
 mod scan;
@@ -32,6 +33,8 @@ fn main() {
             commands::restore,
             commands::delete_forever,
             commands::file_away,
+            commands::undo,
+            commands::join_actions,
             commands::set_dated,
             commands::create_file,
             commands::replace_file,
